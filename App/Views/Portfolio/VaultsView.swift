@@ -89,8 +89,7 @@ struct VaultsView: View {
         .themedBackground()
         .navigationTitle(L("Vaults"))
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search, prompt: L("Name, leader or address"))
-        .navigationDestination(for: VaultListItem.self) { VaultDetailView(address: $0.address, name: $0.name) }
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Name, leader or address"))
         .task { await reload(force: false) }
         .refreshable { await reload(force: true) }
     }
@@ -146,7 +145,11 @@ struct VaultsView: View {
     }
 
     private func row(_ v: VaultListItem) -> some View {
-        NavigationLink(value: v) {
+        // Destination-style link: this screen itself is pushed that way (Tools / Portfolio); a value link here
+        // went through a separate navigation path and Back skipped the list.
+        NavigationLink {
+            VaultDetailView(address: v.address, name: v.name)
+        } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
