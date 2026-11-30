@@ -28,7 +28,11 @@ struct HypeApp: App {
                     }
                 }
                 .onChange(of: phase) { _, p in
-                    model.sceneActive(p == .active)
+                    switch p {
+                    case .active: model.sceneActive(true)
+                    case .background: model.sceneActive(false)
+                    default: model.sceneInactive()
+                    }
                     if p == .background { BackgroundAlerts.schedule() }
                 }
         }

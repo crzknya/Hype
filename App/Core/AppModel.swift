@@ -748,7 +748,14 @@ final class AppModel {
         socket.connect()
     }
 
+    /// Only a real move to the background pauses the streams. The app switcher, Control Center and the
+    /// notification shade make the app "inactive" for a moment; prices keep updating there.
+    func sceneInactive() {
+        if biometricLock { locked = true }
+    }
+
     func sceneActive(_ active: Bool) {
+        if active && !isBackgrounded { return }        // back from inactive: nothing was paused
         isBackgrounded = !active
         updateMarketStreams()
         if active {
