@@ -33,6 +33,9 @@ struct ToolsView: View {
                     NavigationLink { ReferralsView() } label: {
                         Label(L("Referrals"), systemImage: "person.2.wave.2")
                     }
+                    NavigationLink { VaultsView() } label: {
+                        Label(L("Vaults"), systemImage: "building.columns")
+                    }
                     NavigationLink { SubAccountsView() } label: {
                         Label(L("Sub-accounts"), systemImage: "person.2")
                     }

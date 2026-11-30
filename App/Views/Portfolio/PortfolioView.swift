@@ -130,7 +130,15 @@ struct PortfolioView: View {
             }
             if model.vaultEquity > 0 || model.stakedHype > 0 {
                 HStack(spacing: 12) {
-                    if model.vaultEquity > 0 { Stat(title: L("Vaults"), value: Fmt.usd(model.vaultEquity)) }
+                    if model.vaultEquity > 0 {
+                        NavigationLink { VaultsView() } label: {
+                            HStack(spacing: 3) {
+                                Stat(title: L("Vaults"), value: Fmt.usd(model.vaultEquity))
+                                Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(Color.hlMuted)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
                     if model.stakedHype > 0 { Stat(title: L("Staking"), value: Fmt.num(model.stakedHype, 2) + " HYPE") }
                 }
             }
@@ -259,6 +267,10 @@ struct PortfolioView: View {
                 HStack(spacing: 6) {
                     chip(L("Swap stablecoins"), "arrow.triangle.2.circlepath") { showSwap = true }
                     chip(L("EVM ⇄ Core"), "arrow.up.arrow.down") { showEvm = true }
+                    NavigationLink { VaultsView() } label: {
+                        chipLabel(L("Vaults"), "building.columns")
+                    }
+                    .buttonStyle(.plain)
                     NavigationLink { SubAccountsView() } label: {
                         chipLabel(L("Sub-accounts"), "person.2")
                     }
