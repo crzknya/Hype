@@ -145,8 +145,17 @@ struct VaultsView: View {
     }
 
     private func row(_ v: VaultListItem) -> some View {
-        // Destination-style link: this screen itself is pushed that way (Tools / Portfolio); a value link here
-        // went through a separate navigation path and Back skipped the list.
+        VaultRow(v: v, yours: equity(v))
+    }
+}
+
+/// A vault in a list; opens its page. Destination-style link: the vault screens are pushed that way from
+/// Tools / Portfolio (a value link went through a separate navigation path and Back skipped the list).
+struct VaultRow: View {
+    let v: VaultListItem
+    var yours: Double? = nil
+
+    var body: some View {
         NavigationLink {
             VaultDetailView(address: v.address, name: v.name)
         } label: {
@@ -161,7 +170,7 @@ struct VaultsView: View {
                         if !v.leader.isEmpty { Text("· \(Address.short(v.leader))") }
                     }
                     .font(.caption2.monospaced()).foregroundStyle(Color.hlMuted)
-                    if let e = equity(v) {
+                    if let e = yours {
                         Text(L("Yours: {0}", Fmt.usd(e))).font(.caption2.bold()).foregroundStyle(Color.hlAccent)
                     }
                 }
@@ -175,6 +184,57 @@ struct VaultsView: View {
                 .frame(width: 66, alignment: .trailing)
             }
         }
+    }
+}
+
+/// Every vault a leader runs (open and closed), from the vault list.
+struct LeaderVaultsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var store = VaultStore.shared
+    let leader: String
+
+    var body: some View {
+        let open = vaults.filter { !$0.isClosed }
+        let closed = vaults.filter(\.isClosed)
+        List {
+            Section {
+                HStack {
+                    Stat(title: L("Leader"), value: Address.short(leader))
+                    Spacer()
+                    Stat(title: L("TVL of open vaults"), value: Fmt.compactUsd(open.reduce(0) { $0 + $1.tvl }), align: .trailing)
+                }
+                Button {
+                    UIPasteboard.general.string = leader
+                    model.show(.success, L("Address copied"))
+                } label: {
+                    Label(L("Copy leader address"), systemImage: "doc.on.doc").font(.caption)
+                }
+            }
+            .listRowBackground(Color.hlCard)
+            Section(L("Open ({0})", open.count)) {
+                ForEach(open) { VaultRow(v: $0) }
+                if open.isEmpty && !store.loading { Text(L("None")).font(.caption).foregroundStyle(Color.hlMuted) }
+            }
+            .listRowBackground(Color.hlBg)
+            if !closed.isEmpty {
+                Section(L("Closed ({0})", closed.count)) {
+                    ForEach(closed) { VaultRow(v: $0) }
+                }
+                .listRowBackground(Color.hlBg)
+            }
+            if store.loading && store.list.isEmpty {
+                HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .themedBackground()
+        .navigationTitle(L("Leader's vaults"))
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await store.loadList(network: model.network) }
+    }
+
+    private var vaults: [VaultListItem] {
+        store.list.filter { $0.leader == leader && $0.relationship != "child" }.sorted { $0.tvl > $1.tvl }
     }
 }
 
@@ -238,7 +298,10 @@ struct VaultDetailView: View {
         .themedBackground()
         .navigationTitle(d?.name ?? name)
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .task {
+            await load()
+            await VaultStore.shared.loadList(network: model.network)     // for the leader's other vaults
+        }
         .refreshable { await load() }
         .sheet(item: $transfer) { k in
             if let d { VaultTransferSheet(vault: d, deposit: k == .deposit) { Task { await load() } } }
@@ -282,7 +345,17 @@ struct VaultDetailView: View {
                          color: Color.pnl(monthReturn(d) ?? 0))
                 }
                 GridRow {
-                    Stat(title: L("Leader"), value: Address.short(d.leader))
+                    NavigationLink { LeaderVaultsView(leader: d.leader) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("Leader")).font(.caption2).foregroundStyle(Color.hlMuted)
+                            HStack(spacing: 2) {
+                                Text(Address.short(d.leader)).font(.system(size: 13, weight: .medium, design: .monospaced))
+                                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                            }
+                            .foregroundStyle(Color.hlAccent)
+                        }
+                    }
+                    .buttonStyle(.plain)
                     Stat(title: L("Leader's share"), value: Fmt.pct(d.leaderFraction, 1, signed: false))
                     Stat(title: L("Profit share"), value: Fmt.pct(d.leaderCommission, 0, signed: false))
                 }
@@ -300,6 +373,18 @@ struct VaultDetailView: View {
                 Label(Address.short(d.address), systemImage: "doc.on.doc").font(.caption2.monospaced())
             }
             .buttonStyle(.plain).foregroundStyle(Color.hlMuted)
+            let others = VaultStore.shared.list.filter { $0.leader == d.leader && $0.relationship != "child" }.count
+            NavigationLink { LeaderVaultsView(leader: d.leader) } label: {
+                HStack {
+                    Label(others > 0 ? L("All vaults by this leader ({0})", others) : L("All vaults by this leader"),
+                          systemImage: "person.crop.rectangle.stack")
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption2.bold())
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.hlAccent)
+            }
+            .buttonStyle(.plain)
         }
     }
 

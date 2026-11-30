@@ -28,6 +28,14 @@ func L(_ key: String, _ args: Any...) -> String {
 
 enum Translations {
     static let ru: [String: String] = [
+        "TVL of open vaults": "TVL открытых хранилищ",
+        "Copy leader address": "Скопировать адрес лидера",
+        "Open ({0})": "Открытые ({0})",
+        "Closed ({0})": "Закрытые ({0})",
+        "None": "Нет",
+        "Leader's vaults": "Хранилища лидера",
+        "All vaults by this leader ({0})": "Все хранилища этого лидера ({0})",
+        "All vaults by this leader": "Все хранилища этого лидера",
         "30d return": "Доходность 30д",
         "Accept new deposits": "Принимать новые депозиты",
         "All-time PnL": "PnL за всё время",
