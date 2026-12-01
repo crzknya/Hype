@@ -49,13 +49,13 @@ struct OrderBookPanel: View {
 
             // Fixed row count so the panel never changes height when a side is thin (not in full screen: the
             // exchange sends 20 levels a side, padding to 30 left a blank screen above the asks).
-            ForEach(0..<(wide ? 0 : max(0, rows - asks.count)), id: \.self) { _ in Color.clear.frame(height: wide ? 26 : 17) }
+            ForEach(0..<(wide ? 0 : max(0, rows - asks.count)), id: \.self) { _ in Color.clear.frame(height: wide ? 20 : 17) }
             ForEach(Array(asks.enumerated().reversed()), id: \.element.id) { i, l in
                 row(l, cum: askCum[i], maxCum: maxCum, isBid: false, dec: dec)
             }
             HStack {
                 Text(model.topMid.map { Fmt.price($0, decimals: dec) } ?? "—")
-                    .font(.system(size: wide ? 16 : 13, weight: .bold, design: .monospaced))
+                    .font(.system(size: wide ? 14 : 13, weight: .bold, design: .monospaced))
                 Spacer()
                 BookAgeBadge()
                 if let s = model.topSpread, let mid = model.topMid, mid > 0 {
@@ -67,7 +67,7 @@ struct OrderBookPanel: View {
             ForEach(Array(bids.enumerated()), id: \.element.id) { i, l in
                 row(l, cum: bidCum[i], maxCum: maxCum, isBid: true, dec: dec)
             }
-            ForEach(0..<(wide ? 0 : max(0, rows - bids.count)), id: \.self) { _ in Color.clear.frame(height: wide ? 26 : 17) }
+            ForEach(0..<(wide ? 0 : max(0, rows - bids.count)), id: \.self) { _ in Color.clear.frame(height: wide ? 20 : 17) }
             if model.book.bids.isEmpty && model.book.asks.isEmpty {
                 ProgressView().padding()
             }
@@ -108,12 +108,12 @@ struct OrderBookPanel: View {
                         }
                     }
                 }
-                .font(.system(size: wide ? 14 : 11, design: .monospaced))
+                .font(.system(size: wide ? 12 : 11, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             }
         }
-        .frame(height: wide ? 26 : 17)
+        .frame(height: wide ? 20 : 17)
         .contentShape(Rectangle())
         .onTapGesture {
             model.pendingPrice = l.px
