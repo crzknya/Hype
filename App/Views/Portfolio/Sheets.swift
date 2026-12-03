@@ -35,7 +35,7 @@ struct ClosePositionSheet: View {
             }
             // Pinned under the form so it stays on screen at the half-height detent.
             .safeAreaInset(edge: .bottom) {
-                PrimaryButton(title: Fmt.parse(priceText) == nil ? L("Close at market") : L("Place limit"), color: .hlRed, busy: busy) {
+                PrimaryButton(title: Fmt.parse(priceText) == nil ? L("Close at market") : L("Place limit"), color: position.isLong ? .hlRed : .hlGreen, busy: busy) {
                     busy = true
                     Task {
                         do {
@@ -261,7 +261,7 @@ struct TrailingStopSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                    PrimaryButton(title: L("Set trailing stop"), color: .hlRed, busy: busy, disabled: m == nil || !model.canTrade) {
+                    PrimaryButton(title: L("Set trailing stop"), color: position.isLong ? .hlRed : .hlGreen, busy: busy, disabled: m == nil || !model.canTrade) {
                         guard let m else { return }
                         var d = OrderDraft(market: m, isBuy: !position.isLong, type: .trailing, size: position.size)
                         d.reduceOnly = true

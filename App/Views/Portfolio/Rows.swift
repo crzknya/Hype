@@ -65,10 +65,11 @@ struct PositionRow: View {
             }
             if model.canTrade {
                 HStack(spacing: 6) {
-                    actionButton(L("Close"), color: .hlRed) { confirmClose(1) }
-                    // Everything that closes the position is red.
-                    actionButton("Chase", color: .hlRed) { confirmChaseClose(p, m) }
-                    actionButton(L("Limit"), color: .hlRed) { sheet = .close }
+                    // Closing buttons take the color of the closing order: selling a long is red, buying back a short green.
+                    let closeColor: Color = p.isLong ? .hlRed : .hlGreen
+                    actionButton(L("Close"), color: closeColor) { confirmClose(1) }
+                    actionButton("Chase", color: closeColor) { confirmChaseClose(p, m) }
+                    actionButton(L("Limit"), color: closeColor) { sheet = .close }
                     actionButton("TP/SL") { sheet = .tpsl }
                     Menu {
                         Button(L("Close 50%")) { confirmClose(0.5) }
