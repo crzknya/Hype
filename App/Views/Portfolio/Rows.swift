@@ -66,10 +66,11 @@ struct PositionRow: View {
             if model.canTrade {
                 HStack(spacing: 6) {
                     actionButton(L("Close"), color: .hlRed) { confirmClose(1) }
-                    actionButton("50%") { confirmClose(0.5) }
+                    actionButton("Chase") { confirmChaseClose(p, m) }
                     actionButton(L("Limit")) { sheet = .close }
                     actionButton("TP/SL") { sheet = .tpsl }
                     Menu {
+                        Button(L("Close 50%")) { confirmClose(0.5) }
                         Button(L("Close 25%")) { confirmClose(0.25) }
                         Button(L("Reverse position")) {
                             pending = PendingConfirm(
@@ -81,19 +82,6 @@ struct PositionRow: View {
                             }
                         }
                         Button(L("Trailing stop")) { sheet = .trailing }
-                        Button(L("Chase close")) {
-                            pending = PendingConfirm(
-                                title: L("Chase close"),
-                                message: L("Post-only order that rests at the top of the book and follows it until {0} {1} is closed. Runs while the app is open.",
-                                           Fmt.num(p.size, m?.szDecimals ?? 4), model.displayName(p.coin)),
-                                button: L("Start")) {
-                                guard let m else { return }
-                                model.perform {
-                                    try await model.startChase(m, isBuy: !p.isLong, size: p.size, reduceOnly: true, maxDistance: 0)
-                                    return L("Chase order placed")
-                                }
-                            }
-                        }
                         if p.leverageType == "isolated" { Button(L("Adjust margin")) { sheet = .margin } }
                         Button(L("Open chart")) { model.select(p.coin) }
                     } label: {
@@ -112,6 +100,21 @@ struct PositionRow: View {
             case .tpsl: TpslSheet(position: p)
             case .margin: MarginSheet(position: p)
             case .trailing: TrailingStopSheet(position: p)
+            }
+        }
+    }
+
+    /// Reduce-only post-only order at the top of the book that follows it until the whole position is closed.
+    private func confirmChaseClose(_ p: Position, _ m: Market?) {
+        pending = PendingConfirm(
+            title: L("Chase close"),
+            message: L("Post-only order that rests at the top of the book and follows it until {0} {1} is closed. Runs while the app is open.",
+                       Fmt.num(p.size, m?.szDecimals ?? 4), model.displayName(p.coin)),
+            button: L("Start")) {
+            guard let m else { return }
+            model.perform {
+                try await model.startChase(m, isBuy: !p.isLong, size: p.size, reduceOnly: true, maxDistance: 0)
+                return L("Chase order placed")
             }
         }
     }
