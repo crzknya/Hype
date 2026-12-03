@@ -247,6 +247,8 @@ struct TradeHeader: View {
     @Environment(AppModel.self) private var model
     let market: Market
     @State private var now = Date()
+    /// Open interest in coins instead of USD (tap to switch).
+    @AppStorage("oiInCoins") private var oiInCoins = false
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -270,7 +272,14 @@ struct TradeHeader: View {
                 Spacer(minLength: 4)
                 HStack(spacing: 12) {
                     if !market.isSpot {
-                        Stat(title: L("Open interest"), value: Fmt.compactUsd(market.openInterestUsd), align: .trailing)
+                        Button { oiInCoins.toggle() } label: {
+                            Stat(title: L("Open interest"),
+                                 value: oiInCoins ? "\(Fmt.compact(market.openInterest)) \(market.base)"
+                                                  : Fmt.compactUsd(market.openInterestUsd),
+                                 align: .trailing)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(L("Switches between USD and coins"))
                     }
                     Stat(title: L("24h volume"), value: Fmt.compactUsd(market.dayNtlVlm), align: .trailing)
                     if let s = model.topSpread, let mid = model.topMid, mid > 0 {

@@ -28,6 +28,7 @@ func L(_ key: String, _ args: Any...) -> String {
 
 enum Translations {
     static let ru: [String: String] = [
+        "Switches between USD and coins": "Переключает между USD и монетами",
         "TVL of open vaults": "TVL открытых хранилищ",
         "Copy leader address": "Скопировать адрес лидера",
         "Open ({0})": "Открытые ({0})",
