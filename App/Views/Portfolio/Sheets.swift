@@ -261,7 +261,7 @@ struct TrailingStopSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                    PrimaryButton(title: L("Set trailing stop"), busy: busy, disabled: m == nil || !model.canTrade) {
+                    PrimaryButton(title: L("Set trailing stop"), color: .hlRed, busy: busy, disabled: m == nil || !model.canTrade) {
                         guard let m else { return }
                         var d = OrderDraft(market: m, isBuy: !position.isLong, type: .trailing, size: position.size)
                         d.reduceOnly = true
