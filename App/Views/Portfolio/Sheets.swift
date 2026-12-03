@@ -32,20 +32,21 @@ struct ClosePositionSheet: View {
                         LabeledContent(L("Expected PnL")) { Text(Fmt.signedUsd(pnl)).foregroundStyle(Color.pnl(pnl)) }
                     }
                 }
-                Section {
-                    PrimaryButton(title: Fmt.parse(priceText) == nil ? L("Close at market") : L("Place limit"), color: .hlRed, busy: busy) {
-                        busy = true
-                        Task {
-                            do {
-                                let msg = try await model.closePosition(position, fraction: pct, limitPx: Fmt.parse(priceText))
-                                model.show(.success, msg)
-                                dismiss()
-                            } catch { model.show(.error, error.localizedDescription) }
-                            busy = false
-                        }
+            }
+            // Pinned under the form so it stays on screen at the half-height detent.
+            .safeAreaInset(edge: .bottom) {
+                PrimaryButton(title: Fmt.parse(priceText) == nil ? L("Close at market") : L("Place limit"), color: .hlRed, busy: busy) {
+                    busy = true
+                    Task {
+                        do {
+                            let msg = try await model.closePosition(position, fraction: pct, limitPx: Fmt.parse(priceText))
+                            model.show(.success, msg)
+                            dismiss()
+                        } catch { model.show(.error, error.localizedDescription) }
+                        busy = false
                     }
-                    .listRowBackground(Color.clear)
                 }
+                .sheetActionBar()
             }
             .navigationTitle(L("Close {0}", model.displayName(position.coin)))
             .navigationBarTitleDisplayMode(.inline)
@@ -258,7 +259,8 @@ struct TrailingStopSheet: View {
                 } footer: {
                     Text(L("This will close the position once the price retraces by the amount set."))
                 }
-                Section {
+            }
+            .safeAreaInset(edge: .bottom) {
                     PrimaryButton(title: L("Set trailing stop"), busy: busy, disabled: m == nil || !model.canTrade) {
                         guard let m else { return }
                         var d = OrderDraft(market: m, isBuy: !position.isLong, type: .trailing, size: position.size)
@@ -276,8 +278,7 @@ struct TrailingStopSheet: View {
                             busy = false
                         }
                     }
-                    .listRowBackground(Color.clear)
-                }
+                    .sheetActionBar()
             }
             .navigationTitle(L("Trailing stop"))
             .navigationBarTitleDisplayMode(.inline)
@@ -285,5 +286,16 @@ struct TrailingStopSheet: View {
             .keyboardDoneToolbar()
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+extension View {
+    /// Main button pinned at the bottom of a sheet (outside the scrolling form).
+    func sheetActionBar() -> some View {
+        padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity)
+            .background(.bar)
     }
 }
