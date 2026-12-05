@@ -30,15 +30,6 @@ struct RootView: View {
             .tint(.hlAccent)
             .id("\(model.language.rawValue)-\(model.theme.rawValue)")
 
-            if let t = model.toast {
-                ToastView(toast: t)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 4)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .onTapGesture { model.toast = nil }
-                    .zIndex(10)
-            }
-
             if model.perfOverlay {
                 PerfOverlay()
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -52,8 +43,9 @@ struct RootView: View {
                 LockView().zIndex(20)
             }
         }
-        .animation(.spring(duration: 0.3), value: model.toast)
         .themedBackground()
+        // Toasts are drawn in a window above sheets (see ToastWindow).
+        .onAppear { ToastWindow.install(model) }
     }
 }
 

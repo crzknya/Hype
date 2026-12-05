@@ -21,6 +21,8 @@ struct TransferSheet: View {
     @State private var depositHash: String?
     @State private var cctpRoute = true
     @State private var gasHype: Double?
+    /// Last error, also shown under the button (a toast can be missed while the keyboard / sheet moves).
+    @State private var lastError: String?
 
     var body: some View {
         NavigationStack {
@@ -298,12 +300,19 @@ struct TransferSheet: View {
         }
     }
 
+    @ViewBuilder
     private func submitButton(_ title: String, _ op: @escaping () async throws -> String) -> some View {
+        if let e = lastError {
+            Label(e, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption).foregroundStyle(Color.hlRed)
+                .listRowBackground(Color.clear)
+        }
         PrimaryButton(title: title, busy: busy,
                       disabled: !(model.account?.kind.canTransfer ?? false)
                         || (model.activeSubAccount != nil && (kind == .withdraw || kind == .send))) {
             hideKeyboard()
             busy = true
+            lastError = nil
             Task {
                 do {
                     let msg = try await op()
@@ -311,6 +320,7 @@ struct TransferSheet: View {
                     Haptics.success(enabled: model.haptics)
                     dismiss()
                 } catch {
+                    lastError = error.localizedDescription
                     model.show(.error, error.localizedDescription)
                     Haptics.error(enabled: model.haptics)
                 }
