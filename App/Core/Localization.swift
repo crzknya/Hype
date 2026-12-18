@@ -28,6 +28,13 @@ func L(_ key: String, _ args: Any...) -> String {
 
 enum Translations {
     static let ru: [String: String] = [
+        "Deposit USDC": "Внести USDC",
+        "Enable trading": "Включить торговлю",
+        "Enable trading for {0}": "Включить торговлю для {0}",
+        "Later": "Позже",
+        "The wallet is saved in the app. Deposit now; once the USDC arrives (about a minute), tap “Enable trading” below or in Settings.": "Кошелёк сохранён в приложении. Внесите депозит; когда USDC поступят (примерно через минуту), нажмите «Включить торговлю» ниже или в Настройках.",
+        "This address has no Hyperliquid account yet. The account is created by the first deposit (at least 5 USDC from Arbitrum); until then the exchange does not allow enabling trading.": "У этого адреса ещё нет аккаунта на Hyperliquid. Аккаунт создаётся первым депозитом (от 5 USDC из Arbitrum); до этого биржа не разрешает включить торговлю.",
+        "Trading is not enabled for this wallet yet. Deposit USDC first, then tap “Enable trading” in Settings.": "Торговля для этого кошелька ещё не включена. Сначала внесите USDC, затем нажмите «Включить торговлю» в Настройках.",
         "Close 50%": "Закрыть 50%",
         "Switches between USD and coins": "Переключает между USD и монетами",
         "TVL of open vaults": "TVL открытых хранилищ",

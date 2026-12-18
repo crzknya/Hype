@@ -40,7 +40,11 @@ struct SettingsView: View {
                     Button { adding = true } label: { Label(L("Add account with a key or address"), systemImage: "plus.circle") }
                     if let acc = model.account, acc.kind == .wallet {
                         Button { renewingAgent = true } label: {
-                            Label(L("Renew trading key for {0}", acc.name), systemImage: "arrow.clockwise.circle")
+                            if acc.privateKey == nil {
+                                Label(L("Enable trading for {0}", acc.name), systemImage: "bolt.circle")
+                            } else {
+                                Label(L("Renew trading key for {0}", acc.name), systemImage: "arrow.clockwise.circle")
+                            }
                         }
                     }
                     if model.account?.kind == .privateKey {

@@ -1445,7 +1445,12 @@ final class AppModel {
     func wallet() throws -> HLWallet {
         guard let acc = account else { throw HLError(L("Add an account in Settings")) }
         guard acc.kind.canTrade else { throw HLError(L("Account is watch-only")) }
-        guard let key = acc.privateKey else { throw HLError(L("Key not found in Keychain")) }
+        guard let key = acc.privateKey else {
+            if acc.kind == .wallet {
+                throw HLError(L("Trading is not enabled for this wallet yet. Deposit USDC first, then tap “Enable trading” in Settings."))
+            }
+            throw HLError(L("Key not found in Keychain"))
+        }
         return try HLWallet(privateKeyHex: key)
     }
 

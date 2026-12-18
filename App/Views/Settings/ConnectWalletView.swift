@@ -11,6 +11,8 @@ struct ConnectWalletView: View {
 
     enum Step: Equatable {
         case idle, pairing, waitingSession, approving, done
+        /// The address has no Hyperliquid account yet: the exchange accepts "Enable trading" only after a deposit.
+        case needsDeposit
         case failed(String)
     }
 
@@ -21,6 +23,9 @@ struct ConnectWalletView: View {
     @State private var address: String?
     @State private var showQR = false
     @State private var flow: Task<Void, Never>?
+    @State private var showDeposit = false
+    /// The wallet saved without a trading key because the address had no deposit yet.
+    @State private var savedAccount: Account?
 
     var body: some View {
         NavigationStack {
@@ -43,6 +48,16 @@ struct ConnectWalletView: View {
                     stepRow(L("Sign “Enable trading” in the wallet"), active: step == .approving, done: step == .done)
                     if case .failed(let msg) = step {
                         Text(msg).font(.caption).foregroundStyle(Color.hlRed)
+                    }
+                }
+
+                if step == .needsDeposit {
+                    Section {
+                        Label(L("This address has no Hyperliquid account yet. The account is created by the first deposit (at least 5 USDC from Arbitrum); until then the exchange does not allow enabling trading."),
+                              systemImage: "info.circle")
+                            .font(.caption)
+                        Text(L("The wallet is saved in the app. Deposit now; once the USDC arrives (about a minute), tap “Enable trading” below or in Settings."))
+                            .font(.caption).foregroundStyle(Color.hlMuted)
                     }
                 }
 
@@ -69,7 +84,13 @@ struct ConnectWalletView: View {
                 Section {
                     switch step {
                     case .idle, .failed:
-                        PrimaryButton(title: renew == nil ? L("Connect {0}", walletApp.title) : L("Renew trading key")) { start() }
+                        PrimaryButton(title: renew == nil ? L("Connect {0}", walletApp.title) : renewTitle) { start() }
+                    case .needsDeposit:
+                        PrimaryButton(title: L("Deposit USDC")) { showDeposit = true }
+                        Button(L("Enable trading")) { start() }
+                            .frame(maxWidth: .infinity)
+                        Button(L("Later")) { dismiss() }
+                            .frame(maxWidth: .infinity).foregroundStyle(Color.hlMuted)
                     case .done:
                         PrimaryButton(title: L("Done")) { dismiss() }
                     default:
@@ -78,7 +99,7 @@ struct ConnectWalletView: View {
                 }
                 .listRowBackground(Color.clear)
             }
-            .navigationTitle(renew == nil ? L("Connect wallet") : L("Renew trading key"))
+            .navigationTitle(renew == nil ? L("Connect wallet") : renewTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -92,7 +113,13 @@ struct ConnectWalletView: View {
             .onAppear {
                 if let r = renew, let w = r.walletApp.flatMap(WalletApp.init(rawValue:)) { walletApp = w }
             }
+            .sheet(isPresented: $showDeposit) { TransferSheet(kind: .deposit) }
         }
+    }
+
+    /// A wallet saved before its first deposit has no trading key yet: "Enable trading" rather than "Renew".
+    private var renewTitle: String {
+        renew?.privateKey == nil ? L("Enable trading") : L("Renew trading key")
     }
 
     private func stepRow(_ title: String, active: Bool, done: Bool) -> some View {
@@ -110,6 +137,8 @@ struct ConnectWalletView: View {
 
     private func run() async {
         let wc = WalletConnectService.shared
+        // After "Deposit first" the wallet is already saved: retry the approval with it.
+        let renew = self.renew ?? savedAccount
         do {
             let topic: String
             let addr: String
@@ -144,7 +173,21 @@ struct ConnectWalletView: View {
             }
             let res = try await model.api.exchange(action: action.action, nonce: nonce, signature: sig, vault: nil)
             guard res["status"].str == "ok" else {
-                throw HLError(model.translate(res["response"].string ?? L("Unknown error")))
+                let msg = res["response"].string ?? L("Unknown error")
+                if msg.contains("Must deposit before performing actions") {
+                    // New address: keep the wallet (watch + deposit work, trading is enabled after the deposit).
+                    if renew == nil {
+                        var acc = Account(name: name.isEmpty ? walletApp.title : name, address: addr, kind: .wallet, signerAddress: nil)
+                        acc.wcTopic = topic
+                        acc.wcChainId = chainId
+                        acc.walletApp = walletApp.rawValue
+                        model.addAccount(acc, key: nil)
+                        savedAccount = acc
+                    }
+                    step = .needsDeposit
+                    return
+                }
+                throw HLError(model.translate(msg))
             }
 
             if let r = renew, let i = model.accounts.firstIndex(where: { $0.id == r.id }) {
