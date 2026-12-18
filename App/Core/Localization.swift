@@ -28,6 +28,7 @@ func L(_ key: String, _ args: Any...) -> String {
 
 enum Translations {
     static let ru: [String: String] = [
+        "USDC from Arbitrum is below.": "USDC из Arbitrum — ниже.",
         "Deposit USDC": "Внести USDC",
         "Enable trading": "Включить торговлю",
         "Enable trading for {0}": "Включить торговлю для {0}",
