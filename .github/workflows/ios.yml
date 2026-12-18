@@ -66,12 +66,14 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Hype.app Payload/
-          zip -qry Hype.ipa Payload
-          ls -lh Hype.ipa
-          test $(stat -f%z Hype.ipa) -gt 100000
+          # Versioned file name: installers such as Feather treat a same-named IPA as already installed.
+          IPA="Hype-1.0.${{ github.run_number }}.ipa"
+          zip -qry "$IPA" Payload
+          ls -lh "$IPA"
+          test $(stat -f%z "$IPA") -gt 100000
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Hype-unsigned-ipa
-          path: Hype.ipa
+          name: Hype-1.0.${{ github.run_number }}-unsigned-ipa
+          path: Hype-1.0.${{ github.run_number }}.ipa
           retention-days: 30
