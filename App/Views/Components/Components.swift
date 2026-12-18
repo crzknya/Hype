@@ -334,9 +334,9 @@ enum BuildInfo {
         let c = Bundle.main.infoDictionary?["HypeCommit"] as? String ?? ""
         return c.hasPrefix("$") ? "" : c
     }
-    /// "1.0.0 · build 114 · abc1234"
+    /// "1.0.133 · abc1234" (CI sets the version to 1.0.<build>); "1.0.0 · build 5 · …" for other builds.
     static var label: String {
-        var s = "\(version) · " + L("build {0}", build)
+        var s = version.hasSuffix(".\(build)") ? version : "\(version) · " + L("build {0}", build)
         if !commit.isEmpty { s += " · \(commit)" }
         return s
     }
