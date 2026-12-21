@@ -122,11 +122,11 @@ struct NumField<Trailing: View>: View {
         .frame(height: 40)
         .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 8))
         .overlay {
-            if Fmt.isAmbiguous(text) { RoundedRectangle(cornerRadius: 8).stroke(Color.hlRed, lineWidth: 1) }
+            if Fmt.isInvalid(text) { RoundedRectangle(cornerRadius: 8).stroke(Color.hlRed, lineWidth: 1) }
         }
         .overlay(alignment: .bottomLeading) {
-            if Fmt.isAmbiguous(text) {
-                Text(L("Ambiguous number: write it without the comma or with a dot"))
+            if Fmt.isInvalid(text) {
+                Text(L("Not a number"))
                     .font(.system(size: 9)).foregroundStyle(Color.hlRed)
                     .padding(.horizontal, 10).offset(y: 12)
             }

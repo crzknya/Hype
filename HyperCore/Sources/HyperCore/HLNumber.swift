@@ -21,7 +21,8 @@ public enum HLNum {
     }
 
     public static func round(_ x: Double, places: Int, mode: NSDecimalNumber.RoundingMode = .plain) -> Decimal {
-        var value = Decimal(x)
+        // From the shortest decimal text of the number: Decimal(0.29) is 0.28999…, which rounded down to 0.28.
+        var value = Decimal(string: "\(x)", locale: Locale(identifier: "en_US_POSIX")) ?? Decimal(x)
         var result = Decimal()
         NSDecimalRound(&result, &value, max(0, places), mode)
         return result

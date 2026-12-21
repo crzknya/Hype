@@ -35,11 +35,15 @@ struct ClosePositionSheet: View {
             }
             // Pinned under the form so it stays on screen at the half-height detent.
             .safeAreaInset(edge: .bottom) {
-                PrimaryButton(title: Fmt.parse(priceText) == nil ? L("Close at market") : L("Place limit"), color: position.isLong ? .hlRed : .hlGreen, busy: busy) {
+                // Market only when the price is really empty; an unreadable price disables the button.
+                let blank = Fmt.isBlank(priceText)
+                PrimaryButton(title: blank ? L("Close at market") : L("Place limit"), color: position.isLong ? .hlRed : .hlGreen, busy: busy,
+                              disabled: !blank && (Fmt.parse(priceText) ?? 0) <= 0) {
+                    let limitPx = blank ? nil : (Fmt.parse(priceText) ?? 0)
                     busy = true
                     Task {
                         do {
-                            let msg = try await model.closePosition(position, fraction: pct, limitPx: Fmt.parse(priceText))
+                            let msg = try await model.closePosition(position, fraction: pct, limitPx: limitPx)
                             model.show(.success, msg)
                             dismiss()
                         } catch { model.show(.error, error.localizedDescription) }
@@ -63,6 +67,9 @@ struct TpslSheet: View {
     let position: Position
     @State private var tpText = ""
     @State private var slText = ""
+    /// The orders shown in the fields when the sheet opened: clearing a field removes them.
+    @State private var tpOrder: OpenOrder?
+    @State private var slOrder: OpenOrder?
     @State private var busy = false
 
     var body: some View {
@@ -82,14 +89,16 @@ struct TpslSheet: View {
                     roeButtons(isTp: false, lev: lev)
                     if let sl = Fmt.parse(slText) { pnlLine(sl) }
                 } footer: {
-                    Text(L("Orders for the whole position (market when triggered). Existing position TP/SL will be replaced. Buttons set % ROE including leverage."))
+                    Text(L("Orders for the whole position (market when triggered). Existing position TP/SL will be replaced; clear a field to remove it. Buttons set % ROE including leverage."))
                 }
                 Section {
                     PrimaryButton(title: L("Save"), busy: busy) {
                         busy = true
                         Task {
                             do {
-                                let msg = try await model.setPositionTpsl(position, tp: Fmt.parse(tpText), sl: Fmt.parse(slText))
+                                let msg = try await model.setPositionTpsl(position, tp: try value(tpText, had: tpOrder != nil, name: L("Take profit")),
+                                                                          sl: try value(slText, had: slOrder != nil, name: L("Stop loss")),
+                                                                          replacing: [tpOrder, slOrder].compactMap { $0 })
                                 model.show(.success, msg)
                                 dismiss()
                             } catch { model.show(.error, error.localizedDescription) }
@@ -105,10 +114,24 @@ struct TpslSheet: View {
             .keyboardDoneToolbar()
             .onAppear {
                 let existing = model.openOrders.filter { $0.coin == position.coin && $0.isTrigger && $0.reduceOnly }
-                if let tp = existing.first(where: { $0.orderType.hasPrefix("Take") }) { tpText = Fmt.input(tp.triggerPx, 8) }
-                if let sl = existing.first(where: { $0.orderType.hasPrefix("Stop") }) { slText = Fmt.input(sl.triggerPx, 8) }
+                func pick(_ prefix: String) -> OpenOrder? {
+                    let kind = existing.filter { $0.orderType.hasPrefix(prefix) }
+                    return kind.first(where: \.isPositionTpsl) ?? kind.first
+                }
+                let tp = pick("Take"), sl = pick("Stop")
+                tpOrder = tp
+                slOrder = sl
+                if let tp { tpText = Fmt.input(tp.triggerPx, 8) }
+                if let sl { slText = Fmt.input(sl.triggerPx, 8) }
             }
         }
+    }
+
+    /// Price of a field; an emptied one means "remove" (0) if there was an order, otherwise "not set" (nil).
+    private func value(_ text: String, had: Bool, name: String) throws -> Double? {
+        if Fmt.isBlank(text) { return had ? 0 : nil }
+        guard let v = Fmt.parse(text), v > 0 else { throw HLError(L("Check the field “{0}”: it is not a valid number.", name)) }
+        return v
     }
 
     private func roeButtons(isTp: Bool, lev: Double) -> some View {
@@ -193,7 +216,8 @@ struct ModifyOrderSheet: View {
                 if order.isTrigger { NumField(title: L("Trigger"), text: $triggerText) }
                 if !order.orderType.contains("Market") || !order.isTrigger { NumField(title: L("Price"), text: $priceText) }
                 NumField(title: L("Size"), text: $sizeText)
-                PrimaryButton(title: L("Modify order"), busy: busy) {
+                PrimaryButton(title: L("Modify order"), busy: busy,
+                              disabled: [priceText, triggerText, sizeText].contains { !Fmt.isBlank($0) && (Fmt.parse($0) ?? 0) <= 0 }) {
                     busy = true
                     Task {
                         do {
@@ -267,7 +291,7 @@ struct TrailingStopSheet: View {
                         d.reduceOnly = true
                         d.trailValue = Fmt.parse(valueText)
                         d.trailIsPct = isPct
-                        d.trailActivation = activationOn ? Fmt.parse(activationText) : nil
+                        d.trailActivation = activationOn ? (Fmt.parse(activationText) ?? 0) : nil
                         busy = true
                         Task {
                             do {

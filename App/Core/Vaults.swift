@@ -214,7 +214,7 @@ extension AppModel {
         guard activeSubAccount == nil else {
             throw HLError(L("Switch back to the master account to move funds to or from vaults"))
         }
-        let micro = Int64((usd * 1_000_000).rounded(.down))
+        let micro = Int64(ERC20.baseUnits(usd, decimals: 6))
         guard micro > 0 else { throw HLError(L("Enter an amount")) }
         try await submit(.map([
             ("type", .str("vaultTransfer")),

@@ -160,6 +160,23 @@ final class HyperCoreTests: XCTestCase {
         XCTAssertEqual(HLNum.wire(HLNum.roundSize(0.123456, szDecimals: 3)), "0.123")
     }
 
+    /// Sizes typed with exactly the market's decimals must not lose a step when rounded down.
+    func testRoundDownKeepsExactInput() {
+        for places in 1...5 {
+            let n = pow(10.0, Double(places))
+            for i in stride(from: 1, through: 20_000, by: 7) {
+                let expected = Decimal(i) / pow(Decimal(10), places)
+                XCTAssertEqual(HLNum.roundSize(Double(i) / n, szDecimals: places), expected, "\(i) / 10^\(places)")
+            }
+        }
+        XCTAssertEqual(HLNum.wire(HLNum.roundSize(0.29, szDecimals: 2)), "0.29")
+        XCTAssertEqual(HLNum.wire(HLNum.roundSize(0.299, szDecimals: 2)), "0.29")
+        XCTAssertEqual(HLNum.wire(HLNum.round(0.00001, places: 5, mode: .down)), "0.00001")   // "1e-05" in Swift
+        XCTAssertEqual(HLNum.wire(HLNum.round(2.5e-7, places: 8, mode: .down)), "0.00000025")
+        XCTAssertEqual(HLNum.wire(HLNum.round(2e16, places: 2, mode: .down)), "20000000000000000")     // "2e+16"
+        XCTAssertEqual(ERC20.baseUnits(1.13, decimals: 6), 1_130_000)
+    }
+
     func testMsgPackInts() {
         XCTAssertEqual(MP.int(127).pack(), [0x7f])
         XCTAssertEqual(MP.int(128).pack(), [0xcc, 0x80])

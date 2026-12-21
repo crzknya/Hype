@@ -90,10 +90,9 @@ enum Fmt {
         return String(format: "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
     }
 
-    /// Parses user input accepting both "," and "." decimal separators and spaces.
-    /// Parses user input with either decimal separator. "1,5" / "1.5" → 1.5; grouped thousands
-    /// ("60,000", "1,234.5", "1.234,5", "60 000") are understood. A lone comma followed by exactly three
-    /// digits ("1,500") is ambiguous (1.5 or 1500) and is rejected rather than guessed.
+    /// Parses user input. A single comma or dot is always the decimal separator: "65,345" and "65.345" are
+    /// both 65.345 (the iOS keypad has only one of them, depending on the region); 65 thousand is "65000".
+    /// Thousands are grouped only where it is unmistakable: "60 000", "1,234.5", "1.234,5", "1,234,567".
     static func parse(_ s: String) -> Double? {
         var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         for sp in [" ", "\u{00a0}", "\u{202f}", "'", "’", "_"] { t = t.replacingOccurrences(of: sp, with: "") }
@@ -111,20 +110,22 @@ enum Fmt {
             guard groups.dropFirst().allSatisfy({ $0.count == 3 }) else { return nil }
             t = groups.joined()
         } else if commas == 1 {
-            let parts = t.split(separator: ",", omittingEmptySubsequences: false)
-            let intPart = parts[0].trimmingCharacters(in: CharacterSet(charactersIn: "-+"))
-            if parts.count == 2, parts[1].count == 3, !intPart.isEmpty, intPart != "0" { return nil }   // "1,500": ambiguous
             t = t.replacingOccurrences(of: ",", with: ".")
         }
         guard let v = Double(t), v.isFinite else { return nil }
         return v
     }
 
-    /// True when the text would be rejected only because of an ambiguous separator ("1,500").
-    static func isAmbiguous(_ s: String) -> Bool {
-        let t = s.trimmingCharacters(in: .whitespaces)
-        guard parse(t) == nil, t.filter({ $0 == "," }).count == 1, !t.contains(".") else { return false }
-        return Double(t.replacingOccurrences(of: ",", with: ".")) != nil
+    static func isBlank(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Something is typed but it is not a number. Forms must refuse it, never treat it as an empty field.
+    static func isInvalid(_ s: String) -> Bool { !isBlank(s) && parse(s) == nil }
+
+    /// An optional positive field: nil when empty, −1 (refused by validation) when it isn't a number above zero.
+    static func optionalInput(_ s: String) -> Double? {
+        if isBlank(s) { return nil }
+        guard let v = parse(s), v > 0 else { return -1 }
+        return v
     }
 
     static func input(_ x: Double, _ d: Int) -> String {

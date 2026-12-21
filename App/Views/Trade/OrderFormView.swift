@@ -588,13 +588,14 @@ struct OrderFormView: View {
 
     private func draft() -> OrderDraft {
         var d = OrderDraft(market: market, isBuy: f.isBuy, type: f.type, size: sizeCoin)
-        d.price = Fmt.parse(f.priceText)
-        d.triggerPx = Fmt.parse(f.triggerText)
+        // Only the fields this order type uses: a limit price left over from before must not be validated against.
+        d.price = f.type.needsPrice ? Fmt.parse(f.priceText) : nil
+        d.triggerPx = f.type.needsTrigger ? Fmt.parse(f.triggerText) : nil
         d.tif = f.tif
         d.reduceOnly = f.reduceOnly
         if f.tpslOn && f.type.allowsTpsl && !market.isSpot {
-            d.tp = Fmt.parse(f.tpText)
-            d.sl = Fmt.parse(f.slText)
+            d.tp = Fmt.optionalInput(f.tpText)
+            d.sl = Fmt.optionalInput(f.slText)
         }
         d.scaleStart = Fmt.parse(f.scaleStartText)
         d.scaleEnd = Fmt.parse(f.scaleEndText)
@@ -604,8 +605,8 @@ struct OrderFormView: View {
         d.twapRandomize = f.twapRandomize
         d.trailValue = Fmt.parse(f.trailText)
         d.trailIsPct = f.trailIsPct
-        d.trailActivation = f.trailActivationOn ? Fmt.parse(f.trailActivationText) : nil
-        d.chaseMaxDistance = (Fmt.parse(f.chaseDistText) ?? 0) / 100
+        d.trailActivation = f.trailActivationOn ? (Fmt.parse(f.trailActivationText) ?? 0) : nil
+        d.chaseMaxDistance = Fmt.isInvalid(f.chaseDistText) ? -1 : (Fmt.parse(f.chaseDistText) ?? 0) / 100
         if f.type == .scale { d.size = f.sizeInUsd ? (Fmt.parse(f.sizeText) ?? 0) / max(refPrice, 1e-12) : sizeCoin }
         return d
     }
@@ -699,6 +700,9 @@ struct OrderFormView: View {
         hideKeyboard()
         let d = draft()
         do {
+            if f.tpslOn && f.type.allowsTpsl && !market.isSpot && d.tp == nil && d.sl == nil {
+                throw HLError(L("TP/SL is on, but both prices are empty. Enter a price or turn TP/SL off."))
+            }
             try model.validate(d)
         } catch {
             model.show(.error, error.localizedDescription)

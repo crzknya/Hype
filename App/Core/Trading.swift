@@ -100,17 +100,7 @@ extension AppModel {
             throw HLError(L("{0} is at its open interest cap: only orders that reduce a position are accepted.", m.name))
         }
         if d.type.needsPrice && (d.price ?? 0) <= 0 { throw HLError(L("Enter a price")) }
-        // A limit far through the market fills at once at much worse prices — almost always a typo.
-        if d.type == .limit, let p = d.price, p > 0, !m.id.hasPrefix("#") {
-            let ref = mid(m.id)
-            if ref > 0 {
-                let through = d.isBuy ? p / ref - 1 : 1 - p / ref
-                if through > 0.15 {
-                    throw HLError(L("Limit price {0} is {1} {2} the market ({3}) and would execute immediately at worse prices. Check the price or use a market order.",
-                                    Fmt.price(p), Fmt.pct(through, 1, signed: false), d.isBuy ? L("above") : L("below"), Fmt.price(ref)))
-                }
-            }
-        }
+        if d.type == .limit, let p = d.price { try checkLimitPrice(m, isBuy: d.isBuy, price: p) }
         if d.type.needsTrigger && (d.triggerPx ?? 0) <= 0 { throw HLError(L("Enter a trigger price")) }
         if d.type == .scale {
             guard let a = d.scaleStart, let b = d.scaleEnd, a > 0, b > 0 else { throw HLError(L("Enter the grid price range")) }
@@ -125,9 +115,13 @@ extension AppModel {
             if d.trailIsPct && v > 50 { throw HLError(L("Retracement must be below 50%")) }
             if let a = d.trailActivation, a <= 0 { throw HLError(L("Enter the activation price")) }
         }
+        if d.type == .chase && d.chaseMaxDistance < 0 { throw HLError(L("Check the max distance: it is not a valid number.")) }
         if d.type == .chase && d.chaseMaxDistance > 0.05 {
             throw HLError(L("Max chase distance cannot exceed 5% of the current price."))
         }
+        // Never drop an unreadable TP/SL silently: the order would go out unprotected.
+        if let tp = d.tp, tp <= 0 { throw HLError(L("Check the take profit price: it is not a valid number.")) }
+        if let sl = d.sl, sl <= 0 { throw HLError(L("Check the stop loss price: it is not a valid number.")) }
         if let tp = d.tp, tp > 0 {
             let ref = d.price ?? mid(m.id)
             if d.isBuy ? tp <= ref : tp >= ref { throw HLError(L("Take profit must be {0} the entry price", d.isBuy ? L("above") : L("below"))) }
@@ -135,6 +129,17 @@ extension AppModel {
         if let sl = d.sl, sl > 0 {
             let ref = d.price ?? mid(m.id)
             if d.isBuy ? sl >= ref : sl <= ref { throw HLError(L("Stop loss must be {0} the entry price", d.isBuy ? L("below") : L("above"))) }
+        }
+    }
+
+    /// A limit far through the market fills at once at much worse prices — almost always a typo.
+    func checkLimitPrice(_ m: Market, isBuy: Bool, price p: Double) throws {
+        let ref = mid(m.id)
+        guard p > 0, ref > 0, !m.id.hasPrefix("#") else { return }
+        let through = isBuy ? p / ref - 1 : 1 - p / ref
+        if through > 0.15 {
+            throw HLError(L("Limit price {0} is {1} {2} the market ({3}) and would execute immediately at worse prices. Check the price or use a market order.",
+                            Fmt.price(p), Fmt.pct(through, 1, signed: false), isBuy ? L("above") : L("below"), Fmt.price(ref)))
         }
     }
 
@@ -289,6 +294,8 @@ extension AppModel {
                                : m.roundSize(p.size * fraction, mode: .plain)
         let o: OrderWire
         if let limitPx {
+            guard limitPx > 0 else { throw HLError(L("Enter a price")) }
+            try checkLimitPrice(m, isBuy: isBuy, price: limitPx)
             o = wire(m, isBuy: isBuy, px: m.roundPrice(limitPx), sz: sz, reduceOnly: true, kind: .limit(tif: .gtc))
         } else {
             o = wire(m, isBuy: isBuy, px: marketPx(m, isBuy: isBuy, slippage: closeSlippage), sz: sz, reduceOnly: true, kind: .limit(tif: .ioc))
@@ -320,11 +327,22 @@ extension AppModel {
         return summarize(data, count: 1)
     }
 
-    /// Sets position TP/SL. The new orders are placed first and the old ones of the same kind are
-    /// cancelled only after that succeeded, so a rejected update never leaves the position unprotected.
-    func setPositionTpsl(_ p: Position, tp: Double?, sl: Double?) async throws -> String {
+    /// Sets position TP/SL: a price replaces the old one, 0 removes it, nil leaves that side alone.
+    /// The new orders are placed first and the old ones of the same kind are cancelled only after that
+    /// succeeded, so a rejected update never leaves the position unprotected. `shown`: the TP and SL orders the
+    /// user is editing (they may come from an order's TP/SL rather than the position's).
+    func setPositionTpsl(_ p: Position, tp: Double?, sl: Double?, replacing shown: [OpenOrder] = []) async throws -> String {
         guard let m = market(p.coin) else { throw HLError(L("Market not found")) }
-        let existing = openOrders.filter { $0.coin == p.coin && $0.isPositionTpsl }
+        guard tp != nil || sl != nil else { throw HLError(L("Enter a take profit or stop loss price")) }
+        let ref = mid(p.coin)
+        if let tp, tp > 0, ref > 0, p.isLong ? tp <= ref : tp >= ref {
+            throw HLError(L("Take profit must be {0} the current price", p.isLong ? L("above") : L("below")))
+        }
+        if let sl, sl > 0, ref > 0, p.isLong ? sl >= ref : sl <= ref {
+            throw HLError(L("Stop loss must be {0} the current price", p.isLong ? L("below") : L("above")))
+        }
+        let shownIds = Set(shown.map(\.oid))
+        let existing = openOrders.filter { $0.coin == p.coin && ($0.isPositionTpsl || shownIds.contains($0.oid)) }
         var toCancel: [(asset: Int, oid: Int64)] = []
         for o in existing {
             let isTp = o.orderType.hasPrefix("Take")
@@ -347,8 +365,14 @@ extension AppModel {
             }
             result = summarize(data, count: orders.count)
         }
-        // The exchange may already have replaced them; a failed cancel is not an error here.
-        if !toCancel.isEmpty { _ = try? await submit(HLAction.cancel(toCancel)) }
+        if orders.isEmpty {
+            // Only removing: say so when it fails.
+            guard !toCancel.isEmpty else { throw HLError(L("No TP/SL orders to remove")) }
+            try await submit(HLAction.cancel(toCancel))
+        } else if !toCancel.isEmpty {
+            // The exchange may already have replaced them; a failed cancel is not an error here.
+            _ = try? await submit(HLAction.cancel(toCancel))
+        }
         Task { await refreshOrders() }
         return result
     }
@@ -388,6 +412,7 @@ extension AppModel {
         guard let m = market(o.coin) else { throw HLError(L("Market not found")) }
         let sz = m.roundSize(size, mode: .plain)
         let kind: OrderKind
+        if !o.isTrigger { try checkLimitPrice(m, isBuy: o.isBuy, price: price) }
         if o.isTrigger {
             let trig = m.roundPrice(trigger ?? o.triggerPx)
             let isMarket = o.orderType.contains("Market")
@@ -675,7 +700,7 @@ extension AppModel {
             try await submit(HLAction.subAccountSpotTransfer(subAccountUser: sub.address, isDeposit: toSub, token: token.wire,
                                                              amount: HLNum.wire(amount, maxDecimals: min(token.weiDecimals, 8))), vault: .some(nil))
         } else {
-            let micros = NSDecimalNumber(decimal: HLNum.round(amount * 1_000_000, places: 0, mode: .down)).int64Value
+            let micros = Int64(ERC20.baseUnits(amount, decimals: 6))
             try await submit(HLAction.subAccountTransfer(subAccountUser: sub.address, isDeposit: toSub, usdMicros: micros), vault: .some(nil))
         }
         Task { await refreshAccount(); await refreshHistory() }
