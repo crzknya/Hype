@@ -105,7 +105,13 @@ extension AppModel {
         if d.type == .scale {
             guard let a = d.scaleStart, let b = d.scaleEnd, a > 0, b > 0 else { throw HLError(L("Enter the grid price range")) }
             guard d.scaleCount >= 2 && d.scaleCount <= 100 else { throw HLError(L("Number of orders: 2 to 100")) }
-            if sz * min(a, b) / Double(d.scaleCount) < 10 { throw HLError(L("Each grid order must be at least $10")) }
+            // With a skew the orders differ: the smallest one decides.
+            let weights = Self.scaleWeights(count: d.scaleCount, skew: d.scaleSkew), wsum = weights.reduce(0, +)
+            let smallest = weights.enumerated().map { i, w -> Double in
+                let s = NSDecimalNumber(decimal: m.roundSize(d.size * w / wsum, mode: .down)).doubleValue
+                return s * (a + (b - a) * Double(i) / Double(d.scaleCount - 1))
+            }.min() ?? 0
+            if smallest < 10 { throw HLError(L("Each grid order must be at least $10 (the smallest is {0})", Fmt.usd(smallest))) }
         }
         if d.type == .twap {
             guard d.twapMinutes >= 5 && d.twapMinutes <= 1440 else { throw HLError(L("TWAP duration: 5–1440 minutes")) }
@@ -149,7 +155,7 @@ extension AppModel {
         let m = d.market
         let sz = m.roundSize(d.size, mode: .down)
         // HIP-3 on a standard account: cross margin is rejected, switch the market to isolated first.
-        if !m.isSpot && !crossAllowed(m) && m.id == selectedCoin && activeAsset.isCross && position(m.id) == nil {
+        if !m.isSpot && !crossAllowed(m) && m.id == selectedCoin && activeAsset.loaded && activeAsset.isCross && position(m.id) == nil {
             try await updateLeverage(m, leverage: max(1, min(activeAsset.leverage, m.maxLeverage)), isCross: false)
         }
 
@@ -213,24 +219,35 @@ extension AppModel {
         do {
             return try await submit(HLAction.order(orders, grouping: grouping))
         } catch let e as URLError {
-            try? await Task.sleep(for: .seconds(1.5))
-            if let u = userAddress, let cloid = orders.first?.cloid,
-               let j = try? await api.info(type: "orderStatus", [("user", .str(u)), ("oid", .str(cloid))]),
-               j["status"].str == "order" {
-                Task { await refreshAccount(); await refreshOrders() }
-                throw HLError(L("The connection dropped, but the order reached the exchange (status: {0}). Check positions and open orders before placing it again.",
-                                j["order"]["status"].str))
+            var answered = false
+            if let u = userAddress, let cloid = orders.first?.cloid {
+                for _ in 0..<3 {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    guard let j = try? await api.info(type: "orderStatus", [("user", .str(u)), ("oid", .str(cloid))]) else { continue }
+                    answered = true
+                    if j["status"].str == "order" {
+                        Task { await refreshAccount(); await refreshOrders() }
+                        throw HLError(L("The connection dropped, but the order reached the exchange (status: {0}). Check positions and open orders before placing it again.",
+                                        j["order"]["status"].str))
+                    }
+                }
             }
-            throw HLError(L("Network error ({0}). The order was most likely not placed — check open orders before retrying.", e.localizedDescription))
+            throw HLError(answered
+                ? L("Network error ({0}). The exchange does not know this order: it was most likely not placed. Check open orders before retrying.", e.localizedDescription)
+                : L("Network error ({0}). Could not check whether the order was placed: it MAY be on the exchange. Check positions and open orders before retrying.", e.localizedDescription))
         }
+    }
+
+    /// Weights grow linearly from 1 (at From) to `skew` (at To) across the ladder.
+    static func scaleWeights(count n: Int, skew: Double) -> [Double] {
+        (0..<n).map { i in 1 + (skew - 1) * Double(i) / Double(max(1, n - 1)) }
     }
 
     func scaleWires(_ d: OrderDraft) -> [OrderWire] {
         let m = d.market
         let n = d.scaleCount
         let a = d.scaleStart ?? 0, b = d.scaleEnd ?? 0
-        // Weights grow linearly from 1 to `skew` across the ladder.
-        let weights = (0..<n).map { i in 1 + (d.scaleSkew - 1) * Double(i) / Double(max(1, n - 1)) }
+        let weights = Self.scaleWeights(count: n, skew: d.scaleSkew)
         let wsum = weights.reduce(0, +)
         return (0..<n).map { i in
             let px = a + (b - a) * Double(i) / Double(n - 1)

@@ -504,7 +504,6 @@ struct ChartLayers {
     var overlays: [ChartSeries] = []
     var bands: [(up: [Double?], low: [Double?], color: Color)] = []
     var panes: [ChartPane] = []
-    var legend: [(String, Color)] = []
     /// Every configured indicator (hidden ones too) with its series, for the on-chart list and crosshair values.
     var items: [IndicatorLegendItem] = []
     /// Marks of the highest high and lowest low among the candles on screen (with % from the last price).
@@ -533,17 +532,14 @@ struct ChartLayers {
             switch cfg.kind {
             case .ema:
                 r.overlays.append(ChartSeries(values: TA.ema(close, cfg.p1), color: color))
-                r.legend.append((cfg.label, color))
             case .sma:
                 r.overlays.append(ChartSeries(values: TA.sma(close, cfg.p1), color: color))
-                r.legend.append((cfg.label, color))
             case .bollinger:
                 let bb = TA.bollinger(close, cfg.p1, cfg.mult)
                 r.bands.append((bb.up, bb.low, color))
                 r.overlays.append(ChartSeries(values: bb.mid, color: color.opacity(0.7), width: 1, dashed: true))
                 r.overlays.append(ChartSeries(values: bb.up, color: color, width: 1))
                 r.overlays.append(ChartSeries(values: bb.low, color: color, width: 1))
-                r.legend.append((cfg.label, color))
             case .vwap:
                 if let anchor = cfg.anchor {
                     let a = TA.anchoredVwap(candles, anchor: anchor)
@@ -560,7 +556,6 @@ struct ChartLayers {
                 } else {
                     r.overlays.append(ChartSeries(values: TA.vwap(candles, intervalSeconds: interval.seconds), color: color, width: 1.4))
                 }
-                r.legend.append((cfg.label, color))
             case .rsi:
                 r.panes.append(ChartPane(title: cfg.label, titleColor: color,
                                          lines: [ChartSeries(values: TA.rsi(close, cfg.p1), color: color)],
@@ -591,16 +586,15 @@ struct ChartLayers {
                                          lines: [ChartSeries(values: TA.zscore(close, cfg.p1), color: color)],
                                          levels: [cfg.lower, 0, cfg.upper]))
             case .momentum:
+                let mom = TA.tsMomentum(close, cfg.p1)
                 r.panes.append(ChartPane(title: cfg.label, titleColor: color,
-                                         lines: [ChartSeries(values: TA.tsMomentum(close, cfg.p1), color: color)],
-                                         histogram: TA.tsMomentum(close, cfg.p1), levels: [cfg.lower, 0, cfg.upper]))
+                                         lines: [ChartSeries(values: mom, color: color)],
+                                         histogram: mom, levels: [cfg.lower, 0, cfg.upper]))
             case .kalman:
                 r.overlays.append(ChartSeries(values: TA.kalman(close, lag: cfg.p1), color: color, width: 1.5))
-                r.legend.append((cfg.label, color))
             case .volumeProfile:
                 r.volumeProfile = VolumeProfileSpec(rows: max(5, cfg.p1), valueArea: min(0.99, max(0.1, cfg.upper / 100)),
                                                     widthFraction: min(0.8, max(0.05, Double(cfg.p2) / 100)), color: color)
-                r.legend.append((cfg.label, color))
             case .stochastic:
                 let s = TA.stochastic(candles, cfg.p1, cfg.p2, cfg.p3)
                 r.panes.append(ChartPane(title: cfg.label, titleColor: color,

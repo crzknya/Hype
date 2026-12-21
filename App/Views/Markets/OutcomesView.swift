@@ -193,7 +193,7 @@ struct OutcomeTradeSheet: View {
                         NumField(title: L("Price"), text: $priceText, placeholder: Fmt.num(model.mid(coin), 4))
                     }
                     NumField(title: isBuy ? "USDC" : L("Shares"), text: $amountText) {
-                        Button("MAX") { amountText = Fmt.input(isBuy ? floor(usdc * 100) / 100 : floor(held), isBuy ? 2 : 0) }
+                        Button("MAX") { amountText = Fmt.inputMax(isBuy ? usdc : held, isBuy ? 2 : 0) }
                             .font(.caption.bold())
                     }
                     LabeledContent(L("Available"), value: isBuy ? Fmt.usd(usdc) : L("{0} shares", Fmt.num(held, 2)))

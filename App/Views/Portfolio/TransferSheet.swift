@@ -79,7 +79,7 @@ struct TransferSheet: View {
                 ForEach(accountsList, id: \.self) { Text(accountTitle($0)).tag($0) }
             }
             NumField(title: transferToken?.name ?? "USDC", text: $amountText) {
-                Button("MAX") { amountText = Fmt.input(maxClass, 2) }.font(.caption.bold())
+                Button("MAX") { amountText = Fmt.inputMax(maxClass, 2) }.font(.caption.bold())
             }
             LabeledContent(L("Available"), value: Fmt.num(maxClass, 2))
         } footer: {
@@ -137,7 +137,7 @@ struct TransferSheet: View {
                 .font(.system(.body, design: .monospaced)).autocorrectionDisabled().textInputAutocapitalization(.never)
             Button(L("My address")) { destination = model.account?.address ?? "" }.font(.caption)
             NumField(title: "USDC", text: $amountText) {
-                Button("MAX") { amountText = Fmt.input(floor(model.withdrawableUSDC * 100) / 100, 2) }.font(.caption.bold())
+                Button("MAX") { amountText = Fmt.inputMax(model.withdrawableUSDC, 2) }.font(.caption.bold())
             }
             LabeledContent(L("Available"), value: Fmt.usd(model.withdrawableUSDC))
         } footer: {
@@ -196,7 +196,7 @@ struct TransferSheet: View {
             TextField(L("Recipient address (0x…)"), text: $destination)
                 .font(.system(.body, design: .monospaced)).autocorrectionDisabled().textInputAutocapitalization(.never)
             NumField(title: L("Amount"), text: $amountText) {
-                Button("MAX") { amountText = Fmt.input(maxSend, 6) }.font(.caption.bold())
+                Button("MAX") { amountText = Fmt.inputMax(maxSend, 6) }.font(.caption.bold())
             }
             LabeledContent(L("Available"), value: Fmt.num(maxSend, 4))
         } footer: {
@@ -236,7 +236,7 @@ struct TransferSheet: View {
                 LabeledContent(L("From"), value: "\(model.account?.walletApp.flatMap(WalletApp.init(rawValue:))?.title ?? L("Wallet")) · Arbitrum")
                 NumField(title: "USDC", text: $amountText) {
                     if let b = arbBalance {
-                        Button("MAX") { amountText = Fmt.input(floor(b * 100) / 100, 2) }.font(.caption.bold())
+                        Button("MAX") { amountText = Fmt.inputMax(b, 2) }.font(.caption.bold())
                     }
                 }
                 LabeledContent(L("USDC on Arbitrum")) {

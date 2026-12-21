@@ -194,6 +194,16 @@ final class HyperCoreTests: XCTestCase {
                        "0xa9059cbb0000000000000000000000002df1c51e09aecf9cacb7bc98cb1742757f163df70000000000000000000000000000000000000000000000000000000000bebc20")
     }
 
+    func testJSONIntegersOutOfRange() {
+        XCTAssertNil(JSON.number(1e30).int)
+        XCTAssertNil(JSON.number(1e30).int64)
+        XCTAssertNil(JSON.string("inf").int)
+        XCTAssertNil(JSON.string("nan").int)
+        XCTAssertEqual(JSON.number(42).int, 42)
+        XCTAssertEqual(JSON.string("42.9").int, 42)
+        XCTAssertEqual(JSON.number(1_700_000_000_000).int64, 1_700_000_000_000)
+    }
+
     func testJSONEncoding() {
         let m = MP.map([("a", .int(1)), ("b", .str("x\"y")), ("c", .arr([.bool(true), .null]))])
         XCTAssertEqual(m.json(), "{\"a\":1,\"b\":\"x\\\"y\",\"c\":[true,null]}")

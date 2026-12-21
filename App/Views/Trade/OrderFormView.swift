@@ -615,7 +615,7 @@ struct OrderFormView: View {
     private func scalePreview(_ d: OrderDraft) -> (first: Double, last: Double, avg: Double, step: Double)? {
         guard let a = d.scaleStart, let b = d.scaleEnd, a > 0, b > 0, d.scaleCount >= 2, d.size > 0 else { return nil }
         let n = d.scaleCount
-        let w = (0..<n).map { i in 1 + (d.scaleSkew - 1) * Double(i) / Double(n - 1) }
+        let w = AppModel.scaleWeights(count: n, skew: d.scaleSkew)
         let wsum = w.reduce(0, +)
         guard wsum > 0 else { return nil }
         let px = (0..<n).map { i in a + (b - a) * Double(i) / Double(n - 1) }

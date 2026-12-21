@@ -78,7 +78,7 @@ struct TpslSheet: View {
             Form {
                 Section(L("Position")) {
                     LabeledContent(L("Entry"), value: Fmt.price(position.entryPx))
-                    LabeledContent(L("Mark"), value: Fmt.price(model.mid(position.coin)))
+                    LabeledContent(L("Mark"), value: Fmt.price(position.markPx))
                     LabeledContent(L("Size"), value: Fmt.num(position.size, model.market(position.coin)?.szDecimals ?? 4))
                 }
                 Section {

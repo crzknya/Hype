@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import HyperCore
 
 enum Fmt {
     private static var cache: [String: NumberFormatter] = [:]
@@ -126,6 +127,12 @@ enum Fmt {
         if isBlank(s) { return nil }
         guard let v = parse(s), v > 0 else { return -1 }
         return v
+    }
+
+    /// For MAX buttons: rounded down, so the amount never exceeds the balance.
+    static func inputMax(_ x: Double, _ d: Int) -> String {
+        guard x.isFinite, x > 0 else { return "0" }
+        return HLNum.wire(HLNum.round(x, places: d, mode: .down))
     }
 
     static func input(_ x: Double, _ d: Int) -> String {

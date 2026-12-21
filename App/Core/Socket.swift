@@ -36,10 +36,19 @@ final class HLSocket {
         t.resume()
         HLSocket.receiveLoop(t, gen: gen, inbox: inbox, l2: L2Assembler(), owner: WeakSocketRef(self))
         for (_, s) in subs { send(.map([("method", .str("subscribe")), ("subscription", s)])) }
+        inbox.touch()
         pingTimer?.invalidate()
-        pingTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.send(.map([("method", .str("ping"))])) }
+        pingTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.keepAlive() }
         }
+    }
+
+    /// Every 10 s: a ping, and a check for a dead connection. The server answers each ping, so 25 s of silence
+    /// means the network changed or the phone slept without the system reporting an error.
+    private func keepAlive() {
+        guard task != nil else { return }
+        if Date().timeIntervalSince(inbox.lastActivity) > 25 { reconnect(); return }
+        send(.map([("method", .str("ping"))]))
     }
 
     func disconnect() {
@@ -85,10 +94,6 @@ final class HLSocket {
         send(.map([("method", .str("unsubscribe")), ("subscription", s)]))
     }
 
-    func unsubscribeAll(where predicate: (MP) -> Bool) {
-        for (_, s) in subs where predicate(s) { unsubscribe(s) }
-    }
-
     private func send(_ m: MP) {
         guard let task else { return }
         task.send(.string(m.json())) { _ in }
@@ -113,6 +118,7 @@ final class HLSocket {
                     }
                 }
             case .success(let msg):
+                inbox.touch()
                 var data: Data?
                 switch msg {
                 case .string(let s): data = Data(s.utf8)
@@ -228,6 +234,11 @@ final class SocketInbox: @unchecked Sendable {
     private var latest: [String: JSON] = [:]
     private var latestOrder: [String] = []
     private var scheduled = false
+    private var activity = Date()
+
+    /// When anything (pings' answers included) last arrived.
+    var lastActivity: Date { lock.lock(); defer { lock.unlock() }; return activity }
+    func touch() { lock.lock(); activity = Date(); lock.unlock() }
 
     /// Adds a message; returns true when the caller should schedule a drain on the main thread.
     func push(_ channel: String, _ data: JSON, gen: Int) -> Bool {

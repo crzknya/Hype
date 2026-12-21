@@ -88,22 +88,41 @@ enum BackgroundAlerts {
     }
 
     static func check() async {
-        let d = UserDefaults.standard
-        guard let data = d.data(forKey: "alerts"),
-              var alerts = try? JSONDecoder().decode([PriceAlert].self, from: data), !alerts.isEmpty else { return }
-        let net = HLNetwork(rawValue: d.string(forKey: "network") ?? "") ?? .mainnet
-        guard let mids = try? await HLAPI(network: net).info(type: "allMids") else { return }
-        var remaining: [PriceAlert] = []
-        for var a in alerts {
-            guard let px = mids[a.coin].double else { remaining.append(a); continue }
-            if (a.above && px >= a.price) || (!a.above && px <= a.price) {
-                Notifier.notify(title: L("Price alert"), body: L("{0} {1} {2} — now {3}", a.name, a.above ? L("above") : L("below"), Fmt.price(a.price), Fmt.price(px)))
-                if a.repeating { a.above.toggle(); remaining.append(a) }
-            } else {
-                remaining.append(a)
-            }
+        let stored = await MainActor.run { currentAlerts() }
+        guard !stored.isEmpty else { return }
+        let net = HLNetwork(rawValue: UserDefaults.standard.string(forKey: "network") ?? "") ?? .mainnet
+        let api = HLAPI(network: net)
+        // allMids covers one dex per request: the main one (with spot) and each HIP-3 dex that has an alert.
+        var mids: [String: Double] = [:]
+        let dexes = Set(stored.map { $0.coin.contains(":") ? String($0.coin.split(separator: ":")[0]) : "" })
+        for dex in dexes {
+            guard let j = try? await api.info(type: "allMids", dex.isEmpty ? [] : [("dex", .str(dex))]) else { continue }
+            for (k, v) in j.object { if let px = v.double { mids[k] = px } }
         }
-        alerts = remaining
-        d.set(try? JSONEncoder().encode(alerts), forKey: "alerts")
+        let prices = mids
+        await MainActor.run { fire(prices) }
+    }
+
+    /// The running app's alerts if it is alive (its copy would otherwise fire them again), else the saved ones.
+    @MainActor
+    private static func currentAlerts() -> [PriceAlert] {
+        if let m = AppModel.current { return m.alerts }
+        guard let data = UserDefaults.standard.data(forKey: "alerts") else { return [] }
+        return (try? JSONDecoder().decode([PriceAlert].self, from: data)) ?? []
+    }
+
+    @MainActor
+    private static func fire(_ mids: [String: Double]) {
+        var remaining: [PriceAlert] = [], changed = false
+        for var a in currentAlerts() {
+            guard let px = mids[a.coin], (a.above && px >= a.price) || (!a.above && px <= a.price) else { remaining.append(a); continue }
+            changed = true
+            Notifier.notify(title: L("Price alert"), body: L("{0} {1} {2} — now {3}", a.name, a.above ? L("above") : L("below"), Fmt.price(a.price), Fmt.price(px)))
+            if a.repeating { a.above.toggle(); remaining.append(a) }
+        }
+        guard changed else { return }
+        // Saved here too: a model created only for the background task does not save by itself.
+        UserDefaults.standard.set(try? JSONEncoder().encode(remaining), forKey: "alerts")
+        AppModel.current?.alerts = remaining
     }
 }

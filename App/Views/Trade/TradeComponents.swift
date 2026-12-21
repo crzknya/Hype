@@ -184,23 +184,6 @@ struct SideBySideBook: View {
     }
 }
 
-/// Pinned Long / Short pair.
-struct LongShortBar: View {
-    let market: Market
-    let action: (Bool) -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            PrimaryButton(title: market.isSpot ? L("Buy") : L("Long"), color: .hlGreen) { action(true) }
-            PrimaryButton(title: market.isSpot ? L("Sell") : L("Short"), color: .hlRed) { action(false) }
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
-        .background(.ultraThinMaterial)
-    }
-}
-
 /// Order form in a sheet; at the half-height detent the chart and book stay usable behind it.
 struct OrderSheet: View {
     @Environment(\.dismiss) private var dismiss

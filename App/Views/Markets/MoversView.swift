@@ -87,11 +87,7 @@ struct MoversView: View {
         }
     }
 
-    /// 24 h change at the live price (the day-ago price from the exchange vs. now).
-    private func change(_ m: Market) -> Double {
-        let px = model.lastPrice(m.id)
-        return m.prevDayPx > 0 && px > 0 ? px / m.prevDayPx - 1 : m.change24h
-    }
+    private func change(_ m: Market) -> Double { model.change24h(m) }
 
     private var ranked: [Market] {
         let base: [Market]

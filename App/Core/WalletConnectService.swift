@@ -142,23 +142,50 @@ final class WalletConnectService {
 
     // MARK: Signing
 
+    private func fail(_ key: String, _ error: Error) {
+        requestWaiters.removeValue(forKey: key)?.resume(throwing: error)
+    }
+
+    /// Sends a request to the wallet, brings the wallet to the front and waits for its answer. The wait ends
+    /// with an error after `seconds` in this app (time spent in the wallet hardly counts) or on cancellation;
+    /// a wallet that never answers used to leave the button spinning forever.
+    private func send(_ request: Request, wallet: WalletApp?, seconds: Int, timeout: String) async throws -> String {
+        let key = "\(request.id)"
+        let timer = Task { @MainActor [weak self] in
+            for _ in 0..<seconds {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+            }
+            self?.fail(key, HLError(timeout))
+        }
+        defer { timer.cancel() }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<String, Error>) in
+                requestWaiters[key] = cont
+                Task { @MainActor in
+                    do {
+                        try await Sign.instance.request(params: request)
+                        wallet?.open()
+                    } catch {
+                        self.fail(key, error)
+                    }
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in self.fail(key, CancellationError()) }
+        }
+    }
+
     /// Asks the wallet to sign EIP-712 typed data. Opens the wallet app so the user sees the request.
     func signTypedData(topic: String, address: String, chainId: UInt64, json: String, wallet: WalletApp?) async throws -> HLSignature {
         configure()
+        guard hasSession(topic: topic) else { throw HLError(L("Wallet is not connected. Reconnect it in Settings.")) }
         guard let chain = Blockchain("eip155:\(chainId)") else { throw HLError(L("Unsupported chain")) }
         let params = AnyCodable([address, json])
         let request = try Request(topic: topic, method: "eth_signTypedData_v4", params: params, chainId: chain)
-        let hex: String = try await withCheckedThrowingContinuation { cont in
-            requestWaiters["\(request.id)"] = cont
-            Task {
-                do {
-                    try await Sign.instance.request(params: request)
-                    wallet?.open()
-                } catch {
-                    if let w = requestWaiters.removeValue(forKey: "\(request.id)") { w.resume(throwing: error) }
-                }
-            }
-        }
+        // A signature that arrives after the time-out is ignored, so nothing is sent behind the user's back.
+        let hex = try await send(request, wallet: wallet, seconds: 120,
+                                 timeout: L("The wallet did not answer. Open it and check for a request, then try again. If nothing shows up, reconnect the wallet in Settings."))
         guard let sig = HLSignature(hex: hex) else { throw HLError(L("Unexpected wallet response")) }
         return sig
     }
@@ -236,17 +263,8 @@ extension WalletConnectService {
         }
         let tx: [String: String] = ["from": from, "to": to, "data": data, "value": value]
         let request = try Request(topic: topic, method: "eth_sendTransaction", params: AnyCodable([tx]), chainId: chain)
-        return try await withCheckedThrowingContinuation { cont in
-            requestWaiters["\(request.id)"] = cont
-            Task {
-                do {
-                    try await Sign.instance.request(params: request)
-                    wallet?.open()
-                } catch {
-                    if let w = requestWaiters.removeValue(forKey: "\(request.id)") { w.resume(throwing: error) }
-                }
-            }
-        }
+        return try await send(request, wallet: wallet, seconds: 300,
+                              timeout: L("The wallet did not answer. Before trying again, check in the wallet that the transaction was not sent."))
     }
 }
 

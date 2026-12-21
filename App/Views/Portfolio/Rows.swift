@@ -44,7 +44,7 @@ struct PositionRow: View {
                 }
                 GridRow {
                     Stat(title: L("Entry"), value: Fmt.price(p.entryPx))
-                    Stat(title: L("Mark"), value: Fmt.price(mark))
+                    Stat(title: L("Mark"), value: Fmt.price(p.markPx))
                     Stat(title: L("Liquidation"), value: p.liquidationPx.map { Fmt.price($0) } ?? "—", color: .orange)
                 }
                 let taker = m.map { model.fees(for: $0).taker } ?? model.takerFee
@@ -237,7 +237,7 @@ struct FillGroup: Identifiable {
     var closedPnl: Double { fills.reduce(0) { $0 + $1.closedPnl } }
 
     /// Groups time-sorted fills of the same market and direction: same order id, same client id, or
-    /// within two seconds of each other.
+    /// within a minute of each other.
     static let window: TimeInterval = 60
 
     static func group(_ fills: [Fill]) -> [FillGroup] {

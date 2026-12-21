@@ -122,6 +122,8 @@ struct Position: Identifiable, Hashable {
     var isIsolated: Bool { leverageType == "isolated" }
     var isLong: Bool { szi > 0 }
     var size: Double { abs(szi) }
+    /// Mark price behind the position's value and PnL.
+    var markPx: Double { size > 0 ? positionValue / size : 0 }
 
     init(_ j: JSON) {
         let p = j["position"]

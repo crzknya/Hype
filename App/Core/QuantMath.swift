@@ -72,12 +72,6 @@ enum QuantMath {
         return a + b > 0 ? b / (a + b) : nil
     }
 
-    /// Size-weighted mid ("microprice"): leans toward the side with less size, where the price is likely to go.
-    static func microprice(_ book: OrderBook) -> Double? {
-        guard let bid = book.bids.first, let ask = book.asks.first, bid.sz + ask.sz > 0 else { return nil }
-        return (bid.px * ask.sz + ask.px * bid.sz) / (bid.sz + ask.sz)
-    }
-
     // MARK: Performance (10.1–10.5)
 
     struct Performance {

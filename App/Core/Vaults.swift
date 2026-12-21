@@ -216,12 +216,7 @@ extension AppModel {
         }
         let micro = Int64(ERC20.baseUnits(usd, decimals: 6))
         guard micro > 0 else { throw HLError(L("Enter an amount")) }
-        try await submit(.map([
-            ("type", .str("vaultTransfer")),
-            ("vaultAddress", .str(address.lowercased())),
-            ("isDeposit", .bool(deposit)),
-            ("usd", .int(micro)),
-        ]), vault: .some(nil))
+        try await submit(HLAction.vaultTransfer(vault: address, isDeposit: deposit, usdMicros: micro), vault: .some(nil))
         Task { await refreshAccount(); await refreshHistory() }
     }
 

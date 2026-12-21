@@ -577,7 +577,7 @@ struct FillsSection: View {
         let since = Date().addingTimeInterval(-[86400.0, 7 * 86400, 30 * 86400][period])
         let fills = model.fills.filter { $0.time >= since }
         let pnl = fills.reduce(0) { $0 + $1.closedPnl }
-        let fees = fills.reduce(0) { $0 + $1.fee }
+        let fees = fills.reduce(0) { $0 + model.feeUsd($1) }
         let volume = fills.reduce(0) { $0 + $1.px * $1.sz }
         let closed = fills.filter { $0.closedPnl != 0 }
         let wins = closed.filter { $0.closedPnl > 0 }.count

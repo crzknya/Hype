@@ -72,9 +72,11 @@ enum OutcomeText {
 
 extension AppModel {
     func loadOutcomes() async {
+        let net = network
         async let metaReq = tryOutcomeInfo("outcomeMeta")
         async let tmplReq = tryOutcomeInfo("outcomeTemplates")
         let (meta, tmpl) = await (metaReq, tmplReq)
+        guard net == network else { return }
         if let tmpl {
             var map: [String: OutcomeTemplate] = [:]
             for t in tmpl.array {

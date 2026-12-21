@@ -19,6 +19,8 @@ struct ActiveAssetData: Equatable {
     var maxSell: Double = 0
     var availableBuy: Double = 0
     var availableSell: Double = 0
+    /// False until the exchange has sent this market's settings (the values above are placeholders).
+    var loaded = false
 }
 
 @MainActor
@@ -27,7 +29,15 @@ final class AppModel {
     // MARK: Settings (persisted)
     var network: HLNetwork { didSet { save(); networkChanged() } }
     var accounts: [Account] = [] { didSet { save() } }
-    var activeAccountId: UUID? { didSet { activeSubAccount = nil; save(); accountChanged() } }
+    var activeAccountId: UUID? {
+        didSet {
+            guard oldValue != activeAccountId else { return }
+            save()
+            subAccounts = []
+            // Leaving a sub-account already reloads everything for the new account.
+            if activeSubAccount != nil { activeSubAccount = nil } else { accountChanged() }
+        }
+    }
     /// Trading as a sub-account of the active (master) account: its address is used as the vault address.
     var activeSubAccount: String? { didSet { if oldValue != activeSubAccount { accountChanged() } } }
     var subAccounts: [SubAccount] = []
@@ -167,7 +177,6 @@ final class AppModel {
     /// USDC routes recommended by Hyperliquid ("cctp" or "bridge").
     var usdcWithdrawRoute = "cctp"
     var usdcDepositRoute = "cctp"
-    var portfolioHistory: [(Date, Double)] = []
     /// "day" / "week" / "month" / "allTime" → account value & PnL history from the `portfolio` request.
     var portfolioRanges: [String: PortfolioRange] = [:]
     var accountError: String?
@@ -185,6 +194,9 @@ final class AppModel {
     var toast: Toast?
     var locked = false
     var pendingPrice: Double?      // price tapped in order book -> order form
+
+    /// The running model, for background tasks that must not work on a stale copy of the alerts.
+    static weak var current: AppModel?
 
     let api: HLAPI
     let socket: HLSocket
@@ -231,6 +243,7 @@ final class AppModel {
         interval = CandleInterval(rawValue: d.string(forKey: "interval") ?? "") ?? .h1
         locked = biometricLock
         if activeAccountId == nil { activeAccountId = accounts.first?.id }
+        AppModel.current = self
 
         socket.onMessage = { [weak self] ch, data in self?.handle(channel: ch, data: data) }
         socket.onStatus = { [weak self] c in
@@ -367,7 +380,7 @@ final class AppModel {
         })
         loops.append(Task { [weak self] in
             while !Task.isCancelled {
-                await self?.refreshMarkets()
+                if self?.isBackgrounded != true { await self?.refreshMarkets() }
                 try? await Task.sleep(for: .seconds(15))
             }
         })
@@ -401,7 +414,11 @@ final class AppModel {
         guard !loading else { return }
         api.network = network
         clearAccountState()
-        perps = []; spots = []; hip3 = []; perpDexs = []; marketById = [:]; mids = [:]; metaLoaded = false
+        perps = []; spots = []; hip3 = []; hip3ByDex = [:]; perpDexs = []; marketById = [:]; mids = [:]; pendingMids = [:]
+        metaLoaded = false
+        spotTokens = [:]; categories = [:]; outcomeSpecs = []; outcomeQuestions = []; outcomeCtx = [:]; subAccounts = []
+        book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; trades = []; bigTrades = []
+        candles = []; sourceCandles = []; candleHistoryEnd = ""
         socket.setURL(network.ws)
         Task {
             await refreshMarkets()
@@ -419,7 +436,7 @@ final class AppModel {
         }
         summary = AccountSummary(); positions = []; openOrders = []; fills = []; fundingHistory = []
         mainPositions = []; dexPositions = [:]; dexSummaries = [:]; activeDexes = []
-        ledger = []; spotBalances = []; twaps = []; portfolioHistory = []; portfolioRanges = [:]; accountError = nil
+        ledger = []; spotBalances = []; twaps = []; portfolioRanges = [:]; accountError = nil
         orderHistory = []; twapFills = []
         abstraction = nil; availableAfterMaintenance = [:]; vaultEquity = 0; stakedHype = 0
         activeAsset = ActiveAssetData()
@@ -637,7 +654,7 @@ final class AppModel {
     /// coming back resubscribes (the book and trades arrive as fresh snapshots) and reloads candles.
     private func updateMarketStreams() {
         guard !loading else { return }
-        // In the background only the account streams are needed (Live Activity), not book / trades / candles.
+        // In the background only the account streams are needed (fill alerts), not book / trades / candles.
         let pause = (energySaving && tab != .trade) || isBackgrounded
         guard pause != marketStreamsPaused else { return }
         marketStreamsPaused = pause
@@ -699,7 +716,7 @@ final class AppModel {
         socket.unsubscribe(.map([("type", .str("activeAssetCtx")), ("coin", .str(old))]))
         socket.unsubscribe(.map([("type", .str("bbo")), ("coin", .str(old))]))
         if let u = userAddress { socket.unsubscribe(.map([("type", .str("activeAssetData")), ("user", .str(u)), ("coin", .str(old))])) }
-        book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; trades = []; bigTrades = []; candles = []; sourceCandles = []; activeAsset = ActiveAssetData()
+        book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; trades = []; bigTrades = []; candles = []; sourceCandles = []; candleHistoryEnd = ""; activeAsset = ActiveAssetData()
         pendingPrice = nil
         subscribeCoin(selectedCoin)
         Task { await loadCandles() }
@@ -715,6 +732,7 @@ final class AppModel {
         }
         candles = []
         sourceCandles = []
+        candleHistoryEnd = ""
         Task { await loadCandles() }
     }
 
@@ -773,18 +791,22 @@ final class AppModel {
 
     // MARK: REST refresh
 
-    func refreshMarkets() async {
+    /// `allHip3`: reload every HIP-3 dex now (pull to refresh) instead of one per call.
+    func refreshMarkets(allHip3: Bool = false) async {
+        let net = network
         do {
             async let perpReq = api.info(type: "metaAndAssetCtxs")
             async let spotReq = api.info(type: "spotMetaAndAssetCtxs")
             let (p, s) = try await (perpReq, spotReq)
+            guard net == network else { return }
             parsePerps(p)
             parseSpots(s)
             metaLoaded = true
             let firstHip3 = hip3.isEmpty
-            await refreshHip3()
+            await refreshHip3(all: allHip3)
+            guard net == network else { return }
             if outcomeSpecs.isEmpty { await loadOutcomes() }
-            if categories.isEmpty, let c = await tryInfo("perpCategories", []) {
+            if categories.isEmpty, let c = await tryInfo("perpCategories", []), net == network {
                 var map: [String: String] = [:]
                 for e in c.array { map[e[0].str] = MarketCategory.normalize(e[1].str) }
                 categories = map
@@ -796,9 +818,17 @@ final class AppModel {
         }
     }
 
-    /// Loads HIP-3 builder dexes (stocks like xyz:NVDA, indices, ...) and their markets.
-    func refreshHip3() async {
-        if let list = await tryInfo("perpDexs", []) {
+    /// HIP-3 markets by dex; a dex whose request failed keeps its previous markets.
+    @ObservationIgnored private var hip3ByDex: [String: [Market]] = [:]
+    @ObservationIgnored private var hip3Cycle = 0
+
+    /// Loads HIP-3 builder dexes (stocks like xyz:NVDA, indices, ...) and their markets. Every dex costs a full
+    /// request (weight 20 of the 1200 per minute the exchange allows per IP), so after the first load only one
+    /// dex is refreshed per call, in turn: live prices come from the stream, this brings volume, funding and OI.
+    func refreshHip3(all: Bool = false) async {
+        let net = network
+        if all || perpDexs.isEmpty || hip3Cycle % 20 == 0, let list = await tryInfo("perpDexs", []) {
+            guard net == network else { return }
             var dexes: [PerpDex] = []
             for (i, d) in list.array.dropFirst().enumerated() {
                 let name = d["name"].str
@@ -807,18 +837,51 @@ final class AppModel {
                 dexes.append(PerpDex(name: name, fullName: d["fullName"].string ?? name, offset: 110000 + i * 10000,
                                      collateralToken: old?.collateralToken))
             }
-            let newNames = Set(dexes.map(\.name)).subtracting(perpDexs.map(\.name))
-            perpDexs = dexes
-            _ = newNames  // HIP-3 prices come from fastAssetCtxs as well
+            if !dexes.isEmpty { perpDexs = dexes }
         }
-        var out: [Market] = []
-        for (k, d) in perpDexs.enumerated() {
+        guard !perpDexs.isEmpty else { return }
+        let turn = perpDexs[hip3Cycle % perpDexs.count].name
+        hip3Cycle += 1
+        for d in perpDexs where all || hip3ByDex[d.name] == nil || d.name == turn {
             guard let j = await tryInfo("metaAndAssetCtxs", [("dex", .str(d.name))]) else { continue }
-            if let c = j[0]["collateralToken"].int { perpDexs[k].collateralToken = c }
-            out += parsePerpUniverse(j, offset: d.offset, dex: d.name)
+            guard net == network else { return }
+            if let c = j[0]["collateralToken"].int, let k = perpDexs.firstIndex(where: { $0.name == d.name }),
+               perpDexs[k].collateralToken != c { perpDexs[k].collateralToken = c }
+            let markets = parsePerpUniverse(j, offset: d.offset, dex: d.name)
+            hip3ByDex[d.name] = markets
+            for m in markets { marketById[m.id] = m }
         }
-        hip3 = out
-        for m in out { marketById[m.id] = m }
+        hip3 = perpDexs.flatMap { hip3ByDex[$0.name] ?? [] }
+    }
+
+    /// 24 h change at the live price (the day-ago price from the exchange vs. now).
+    func change24h(_ m: Market) -> Double {
+        let px = lastPrice(m.id)
+        return m.prevDayPx > 0 && px > 0 ? px / m.prevDayPx - 1 : m.change24h
+    }
+
+    /// Fee of a fill in dollars: spot purchases are charged in the coin that was bought.
+    func feeUsd(_ f: Fill) -> Double {
+        if Self.stablecoins.contains(f.feeToken) { return f.fee }
+        if let m = market(f.coin), m.isSpot, m.base == f.feeToken { return f.fee * f.px }
+        return f.fee * spotPrice(f.feeToken)
+    }
+
+    /// "buy 0.5 BTC at 61,226" for each market and side in a batch of fills, at the average price.
+    private func fillSummary(_ new: [Fill]) -> String {
+        var order: [String] = [], groups: [String: [Fill]] = [:]
+        for f in new {
+            let k = "\(f.coin)|\(f.isBuy)"
+            if groups[k] == nil { order.append(k) }
+            groups[k, default: []].append(f)
+        }
+        let lines = order.prefix(4).compactMap { k -> String? in
+            guard let g = groups[k], let f = g.first else { return nil }
+            let size = g.reduce(0) { $0 + $1.sz }, value = g.reduce(0) { $0 + $1.sz * $1.px }
+            return L("Filled: {0} {1} {2} at {3}", f.isBuy ? L("buy") : L("sell"), Fmt.num(size, market(f.coin)?.szDecimals ?? 4),
+                     displayName(f.coin), Fmt.price(size > 0 ? value / size : f.px))
+        }
+        return lines.joined(separator: "\n") + (order.count > 4 ? "\n…" : "")
     }
 
     private func parsePerpUniverse(_ j: JSON, offset: Int, dex: String) -> [Market] {
@@ -1188,7 +1251,6 @@ final class AppModel {
                                                   pnl: pts(entry[1]["pnlHistory"]), volume: entry[1]["vlm"].dbl)
         }
         portfolioRanges = ranges
-        portfolioHistory = ranges["month"]?.accountValue ?? []
     }
 
     func refreshFees() async {
@@ -1203,7 +1265,7 @@ final class AppModel {
     }
 
     func loadCandles() async {
-        let coin = selectedCoin, iv = interval
+        let coin = selectedCoin, iv = interval, net = network
         candlesLoading = true
         defer { candlesLoading = false }
         let end = Date().timeIntervalSince1970 * 1000
@@ -1211,7 +1273,8 @@ final class AppModel {
         let start = iv.isAggregated ? end - 86_400_000 * 4999 : end - iv.seconds * 1000 * 400
         let req = MP.map([("coin", .str(coin)), ("interval", .str(iv.source.rawValue)),
                           ("startTime", .int(Int64(start))), ("endTime", .int(Int64(end)))])
-        guard let j = try? await api.info(type: "candleSnapshot", [("req", req)]), coin == selectedCoin, iv == interval else { return }
+        guard let j = try? await api.info(type: "candleSnapshot", [("req", req)]),
+              coin == selectedCoin, iv == interval, net == network else { return }
         let fresh = j.array.map(Candle.init).sorted { $0.t < $1.t }
         if iv.isAggregated {
             sourceCandles = fresh
@@ -1220,11 +1283,14 @@ final class AppModel {
             return
         }
         // Keep older history already loaded by scrolling back; replace the recent part (fills gaps after
-        // the app was in the background).
-        if let first = fresh.first, let have = candles.first, have.t < first.t {
+        // the app was in the background). If the app was away longer than the fresh part covers, the old part
+        // would leave a hole in the middle of the chart: drop it, scrolling back loads it again.
+        if let first = fresh.first, let have = candles.first, have.t < first.t,
+           let last = candles.last, last.t >= first.t - iv.seconds * 1000 * 1.5 {
             candles = candles.filter { $0.t < first.t } + fresh
         } else {
             candles = fresh
+            candleHistoryEnd = ""
         }
     }
 
@@ -1305,15 +1371,15 @@ final class AppModel {
             let lev = data["leverage"]
             activeAsset = ActiveAssetData(leverage: lev["value"].int ?? 1, isCross: lev["type"].str != "isolated",
                                           maxBuy: data["maxTradeSzs"][0].dbl, maxSell: data["maxTradeSzs"][1].dbl,
-                                          availableBuy: data["availableToTrade"][0].dbl, availableSell: data["availableToTrade"][1].dbl)
+                                          availableBuy: data["availableToTrade"][0].dbl, availableSell: data["availableToTrade"][1].dbl, loaded: true)
         case "userFills":
             guard data["user"].str.lowercased() == userAddress, data["isSnapshot"].bool != true else { return }
             let new = data["fills"].array.map(Fill.init)
             guard !new.isEmpty else { return }
-            fills = (new + fills).sorted { $0.time > $1.time }
-            let f = new[0]
-            let total = new.reduce(0) { $0 + $1.sz }
-            let text = L("Filled: {0} {1} {2} at {3}", f.isBuy ? L("buy") : L("sell"), Fmt.num(total, market(f.coin)?.szDecimals ?? 4), displayName(f.coin), Fmt.price(f.px))
+            // The REST history may already contain them (it can be loading while the stream delivers).
+            let known = Set(fills.map(\.id))
+            fills = (new.filter { !known.contains($0.id) } + fills).sorted { $0.time > $1.time }
+            let text = fillSummary(new)
             if fillToasts { show(.success, text) }
             if fillSound { FillAlerts.playSound() }
             if backgroundFillAlerts { FillAlerts.notifyIfBackground(text) }
@@ -1486,6 +1552,8 @@ final class AppModel {
         let sig: HLSignature
         if acc.kind == .wallet {
             guard let topic = acc.wcTopic else { throw HLError(L("Wallet is not connected. Reconnect it in Settings.")) }
+            let app = acc.walletApp.flatMap(WalletApp.init(rawValue:))?.title ?? L("Wallet")
+            show(.info, L("Confirm the request in {0}", app))
             sig = try await WalletConnectService.shared.signTypedData(
                 topic: topic, address: acc.address, chainId: a.chainId, json: a.typedDataJSON(),
                 wallet: acc.walletApp.flatMap(WalletApp.init(rawValue:)))

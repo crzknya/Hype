@@ -25,7 +25,7 @@ struct SwapStablecoinsSheet: View {
                         ForEach(AppModel.swapStables, id: \.self) { Text(label($0)).tag($0) }
                     }
                     NumField(title: label(from), text: $amountText) {
-                        Button("MAX") { amountText = Fmt.input(floor(available * 100) / 100, 2) }.font(.caption.bold())
+                        Button("MAX") { amountText = Fmt.inputMax(available, 2) }.font(.caption.bold())
                     }
                     LabeledContent(L("Available"), value: Fmt.num(available, 2))
                     Picker(L("Buy"), selection: $to) {
@@ -104,7 +104,7 @@ struct EvmCoreSheet: View {
                         ForEach(tokens) { Text($0.name).tag($0.index) }
                     }
                     NumField(title: token?.name ?? "", text: $amountText) {
-                        Button("MAX") { amountText = Fmt.input(available, min(token?.szDecimals ?? 2, 6)) }.font(.caption.bold())
+                        Button("MAX") { amountText = Fmt.inputMax(available, min(token?.szDecimals ?? 2, 6)) }.font(.caption.bold())
                     }
                     LabeledContent(L("HyperCore spot"), value: Fmt.num(coreAvail, 4))
                     LabeledContent(L("HyperEVM")) {
@@ -250,7 +250,7 @@ struct SubAccountTransferSheet: View {
                         ForEach(tokens) { Text(L("{0} (spot)", $0.name)).tag($0.index) }
                     }
                     NumField(title: L("Amount"), text: $amountText) {
-                        Button("MAX") { amountText = Fmt.input(available, 2) }.font(.caption.bold())
+                        Button("MAX") { amountText = Fmt.inputMax(available, 2) }.font(.caption.bold())
                     }
                     LabeledContent(L("Available"), value: Fmt.num(available, 4))
                 }

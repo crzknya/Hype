@@ -47,15 +47,16 @@ public enum JSON: Decodable, Equatable {
 
     public var int: Int? {
         switch self {
-        case .number(let d): return Int(exactly: d.rounded()) ?? Int(d)
-        case .string(let s): return Int(s) ?? Double(s).map { Int($0) }
+        // Out-of-range and non-finite numbers are nil: converting them would crash.
+        case .number(let d): return Int(exactly: d.rounded())
+        case .string(let s): return Int(s) ?? Double(s).flatMap { Int(exactly: $0.rounded(.towardZero)) }
         default: return nil
         }
     }
 
     public var int64: Int64? {
         switch self {
-        case .number(let d): return Int64(d)
+        case .number(let d): return Int64(exactly: d.rounded(.towardZero))
         case .string(let s): return Int64(s)
         default: return nil
         }

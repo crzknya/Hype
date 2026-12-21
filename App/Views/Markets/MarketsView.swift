@@ -77,7 +77,7 @@ struct MarketsView: View {
                     }
                 }
             }
-            .refreshable { await model.refreshMarkets() }
+            .refreshable { await model.refreshMarkets(allHip3: true) }
             .overlay {
                 if !model.metaLoaded { ProgressView(L("Loading markets…")) }
             }
@@ -121,7 +121,7 @@ struct MarketsView: View {
         let sorted: [Market]
         switch sort {
         case .volume: sorted = base.sorted { $0.dayNtlVlm < $1.dayNtlVlm }
-        case .change: sorted = base.sorted { $0.change24h < $1.change24h }
+        case .change: sorted = base.map { ($0, model.change24h($0)) }.sorted { $0.1 < $1.1 }.map { $0.0 }
         case .funding: sorted = base.sorted { $0.funding < $1.funding }
         case .oi: sorted = base.sorted { $0.openInterestUsd < $1.openInterestUsd }
         case .name: sorted = base.sorted { $0.name > $1.name }

@@ -689,7 +689,7 @@ struct VaultTransferSheet: View {
             Form {
                 Section {
                     NumField(title: "USDC", text: $amountText) {
-                        Button("MAX") { amountText = Fmt.input((available * 100).rounded(.down) / 100, 2) }
+                        Button("MAX") { amountText = Fmt.inputMax(available, 2) }
                             .font(.caption.bold())
                     }
                     LabeledContent(deposit ? L("Available to deposit") : L("Available to withdraw"), value: Fmt.usd(available))
