@@ -248,19 +248,25 @@ enum WalletApp: String, CaseIterable, Identifiable, Codable {
 }
 
 extension WalletConnectService {
-    /// Asks the wallet to send a transaction; returns the transaction hash.
-    func sendTransaction(topic: String, from: String, chainId: UInt64, to: String, data: String, value: String = "0x0",
-                         wallet: WalletApp?) async throws -> String {
+    /// Throws when the wallet session cannot send transactions on this network.
+    func checkTransactions(topic: String, chainId: UInt64) throws {
         configure()
+        guard hasSession(topic: topic) else { throw HLError(L("Wallet is not connected. Reconnect it in Settings.")) }
         guard sessionSupportsAll(topic: topic) else {
             throw HLError(L("Reconnect the wallet in Settings to allow deposits (Renew trading key)."))
         }
-        guard let chain = Blockchain("eip155:\(chainId)") else { throw HLError(L("Unsupported chain")) }
         if let session = Sign.instance.getSessions().first(where: { $0.topic == topic }),
            let accounts = session.namespaces["eip155"]?.accounts,
            !accounts.contains(where: { $0.reference == String(chainId) }) {
             throw HLError(L("The wallet session does not include this network (chain {0}). Reconnect the wallet in Settings.", chainId))
         }
+    }
+
+    /// Asks the wallet to send a transaction; returns the transaction hash.
+    func sendTransaction(topic: String, from: String, chainId: UInt64, to: String, data: String, value: String = "0x0",
+                         wallet: WalletApp?) async throws -> String {
+        try checkTransactions(topic: topic, chainId: chainId)
+        guard let chain = Blockchain("eip155:\(chainId)") else { throw HLError(L("Unsupported chain")) }
         let tx: [String: String] = ["from": from, "to": to, "data": data, "value": value]
         let request = try Request(topic: topic, method: "eth_sendTransaction", params: AnyCodable([tx]), chainId: chain)
         return try await send(request, wallet: wallet, seconds: 300,

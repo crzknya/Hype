@@ -15,6 +15,8 @@ public enum HLBridge {
     public static let arbitrumChainId: UInt64 = 42161
     public static let hyperEvmChainId: UInt64 = 999
     public static let minDeposit: Double = 5
+    /// The web app's limit for one CCTP deposit.
+    public static let maxCctpDeposit: Double = 10_000_000
     public static let usdcDecimals = 6
 
     /// HyperCore ⇄ HyperEVM system address of a spot token (HYPE uses 0x2222…2222).
@@ -51,6 +53,15 @@ public enum ERC20 {
 
     public static func balanceOfData(owner: String) -> String {
         Hex.encode(balanceOfSelector + word(address: owner))
+    }
+
+    /// Calldata for approve(spender, amount).
+    public static func approveData(spender: String, amount: UInt64) -> String {
+        Hex.encode(Array(Keccak.hash256("approve(address,uint256)").prefix(4)) + word(address: spender) + word(amount))
+    }
+
+    public static func allowanceData(owner: String, spender: String) -> String {
+        Hex.encode(Array(Keccak.hash256("allowance(address,address)").prefix(4)) + word(address: owner) + word(address: spender))
     }
 
     /// Calldata for transfer(to, amount) with a 32-byte amount word (any size).

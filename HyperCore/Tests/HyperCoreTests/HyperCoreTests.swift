@@ -204,6 +204,30 @@ final class HyperCoreTests: XCTestCase {
         XCTAssertEqual(JSON.number(1_700_000_000_000).int64, 1_700_000_000_000)
     }
 
+    /// Byte for byte the transaction built with eth_account / eth_abi, which the live contract accepted in a
+    /// simulation (tools/gen_cctp_vector.py).
+    func testCCTPDeposit() throws {
+        let c = v["cctpDeposit"]
+        let w = try HLWallet(privateKeyHex: v["privateKey"].str)
+        let a = CCTPDeposit.Authorization(from: w.address, value: UInt64(c["value"].dbl), validAfter: UInt64(c["validAfter"].dbl),
+                                          validBefore: UInt64(c["validBefore"].dbl), nonce: try XCTUnwrap(Hex.decode(c["nonce"].str)))
+        XCTAssertEqual(Hex.encode(a.digest), c["digest"].str)
+        let sig = try XCTUnwrap(HLSignature(hex: c["signature"].str))
+        XCTAssertEqual(w.sign(digest: a.digest), sig)
+        XCTAssertEqual(sig.recoverAddress(digest: a.digest), w.address.lowercased())
+        XCTAssertEqual(Hex.encode(CCTPDeposit.hookData(recipient: w.address)), c["hookData"].str)
+        XCTAssertEqual(CCTPDeposit.calldata(a, signature: sig), c["calldata"].str)
+        XCTAssertEqual(ERC20.approveData(spender: CCTPDeposit.tokenMessenger, amount: a.value), c["approve"].str)
+        XCTAssertEqual(CCTPDeposit.burnCalldata(value: a.value, recipient: w.address), c["burn"].str)
+        XCTAssertEqual(ERC20.allowanceData(owner: w.address, spender: w.address).prefix(10), "0xdd62ed3e")
+        // USDC's own DOMAIN_SEPARATOR on Arbitrum.
+        XCTAssertEqual(Hex.encode(EIP712.domainSeparator(name: "USD Coin", version: "2", chainId: 42161, verifyingContract: HLBridge.arbitrumUSDC)),
+                       "0x08d11903f8419e68b1b8721bcbe2e9fc68569122a77ef18c216f10b3b5112c78")
+        let typed = try JSON.parse(Data(a.typedDataJSON().utf8))
+        XCTAssertEqual(typed["message"]["value"].str, "12500000")
+        XCTAssertEqual(typed["message"]["to"].str, CCTPDeposit.extensionContract)
+    }
+
     func testJSONEncoding() {
         let m = MP.map([("a", .int(1)), ("b", .str("x\"y")), ("c", .arr([.bool(true), .null]))])
         XCTAssertEqual(m.json(), "{\"a\":1,\"b\":\"x\\\"y\",\"c\":[true,null]}")

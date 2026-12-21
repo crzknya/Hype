@@ -20,6 +20,10 @@ struct TransferSheet: View {
     @State private var arbBalance: Double?
     @State private var depositHash: String?
     @State private var cctpRoute = true
+    /// The route recommended by the exchange was applied (once: the user's choice must not be reset).
+    @State private var routeApplied = false
+    /// What the user has to do now during a deposit.
+    @State private var depositStep: String?
     @State private var gasHype: Double?
     /// Last error, also shown under the button (a toast can be missed while the keyboard / sheet moves).
     @State private var lastError: String?
@@ -165,7 +169,7 @@ struct TransferSheet: View {
                  : L("Legacy Arbitrum bridge. If the bridge is short of liquidity, the app switches to CCTP automatically."))
         }
         .task {
-            cctpRoute = model.usdcWithdrawRoute != "bridge"
+            if !routeApplied { cctpRoute = model.usdcWithdrawRoute != "bridge"; routeApplied = true }
             gasHype = await model.cctpGasHype()
         }
         Section {
@@ -250,30 +254,59 @@ struct TransferSheet: View {
                         Label(L("Transaction sent: {0}", Address.short(hash)), systemImage: "checkmark.seal")
                     }
                 }
+                Picker(L("Route"), selection: $cctpRoute) {
+                    Text(L("Arbitrum (CCTP)")).tag(true)
+                    Text(L("Arbitrum (legacy bridge)")).tag(false)
+                }
+                .disabled(busy)
+                if cctpRoute {
+                    LabeledContent(L("Fee"), value: Fmt.num(HLBridge.cctpFee, 2) + " USDC")
+                    if let a = Fmt.parse(amountText), a >= HLBridge.minDeposit {
+                        LabeledContent(L("You receive ≈"), value: Fmt.num(a - HLBridge.cctpFee, 2) + " USDC")
+                    }
+                }
             } footer: {
-                Text(L("Sends USDC on Arbitrum from your wallet to the Hyperliquid bridge; confirm it in the wallet. Funds arrive in about a minute. You need a little ETH on Arbitrum for gas. Deposits below 5 USDC are lost."))
+                Text(cctpRoute
+                     ? L("Recommended by Hyperliquid (Circle CCTP). The wallet asks twice: a USDC permission, then the transaction. Funds usually arrive within a minute. You need a little ETH on Arbitrum for gas.")
+                     : L("Sends USDC on Arbitrum from your wallet to the Hyperliquid bridge; confirm it in the wallet. Funds arrive in about a minute. You need a little ETH on Arbitrum for gas. Deposits below 5 USDC are lost."))
             }
-            .task { arbBalance = await model.arbitrumUSDCBalance() }
+            .task {
+                if !routeApplied { cctpRoute = model.usdcDepositRoute != "bridge"; routeApplied = true }
+                arbBalance = await model.arbitrumUSDCBalance()
+            }
             Section {
                 PrimaryButton(title: L("Deposit"), busy: busy,
                               disabled: (Fmt.parse(amountText) ?? 0) < HLBridge.minDeposit) {
                     hideKeyboard()
                     guard let a = Fmt.parse(amountText) else { return }
                     busy = true
+                    lastError = nil
+                    depositHash = nil
                     Task {
                         do {
-                            depositHash = try await model.deposit(amount: a)
+                            depositHash = try await model.deposit(amount: a, cctp: cctpRoute) { depositStep = $0 }
                             model.show(.success, L("Deposit sent. It will be credited in about a minute."))
                             Haptics.success(enabled: model.haptics)
                             amountText = ""
+                            busy = false
+                            depositStep = nil
+                            arbBalance = await model.arbitrumUSDCBalance()
                         } catch {
+                            lastError = error.localizedDescription
                             model.show(.error, error.localizedDescription)
                             Haptics.error(enabled: model.haptics)
+                            busy = false
+                            depositStep = nil
                         }
-                        busy = false
                     }
                 }
                 .listRowBackground(Color.clear)
+            } footer: {
+                if let s = depositStep {
+                    Text(s).font(.footnote.weight(.semibold)).foregroundStyle(.primary)
+                } else if let e = lastError {
+                    Text(e).font(.footnote).foregroundStyle(Color.hlRed)
+                }
             }
         } else {
             Section {
