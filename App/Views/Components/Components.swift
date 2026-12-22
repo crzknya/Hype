@@ -116,6 +116,10 @@ struct NumField<Trailing: View>: View {
                 // end and a tap left of them at the start (taps on the digits land between them).
                 .multilineTextAlignment(.center)
                 .font(.system(size: 15, weight: .medium, design: .monospaced))
+                .onChange(of: text) { old, new in
+                    let shown = Fmt.typed(new, old: old)
+                    if shown != new { text = shown }
+                }
             trailing
         }
         .padding(.horizontal, 10)

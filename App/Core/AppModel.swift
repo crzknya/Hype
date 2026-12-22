@@ -867,7 +867,7 @@ final class AppModel {
         return f.fee * spotPrice(f.feeToken)
     }
 
-    /// "buy 0.5 BTC at 61,226" for each market and side in a batch of fills, at the average price.
+    /// "buy 0.5 BTC at 61 226" for each market and side in a batch of fills, at the average price.
     private func fillSummary(_ new: [Fill]) -> String {
         var order: [String] = [], groups: [String: [Fill]] = [:]
         for f in new {

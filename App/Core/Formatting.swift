@@ -12,7 +12,8 @@ enum Fmt {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.numberStyle = .decimal
         f.usesGroupingSeparator = group
-        f.groupingSeparator = ","
+        // "45 037.5": a comma would read as the decimal separator that many keyboards type. Narrow and non-breaking.
+        f.groupingSeparator = "\u{202f}"
         f.decimalSeparator = "."
         f.minimumFractionDigits = minD
         f.maximumFractionDigits = maxD
@@ -95,6 +96,12 @@ enum Fmt {
     /// both 65.345 (the iOS keypad has only one of them, depending on the region); 65 thousand is "65000".
     /// Thousands are grouped only where it is unmistakable: "60 000", "1,234.5", "1.234,5", "1,234,567".
     static func parse(_ s: String) -> Double? {
+        guard let t = normalized(s), let v = Double(t), v.isFinite else { return nil }
+        return v
+    }
+
+    /// The input as plain digits with a dot; nil when empty or when the separators make no sense.
+    private static func normalized(_ s: String) -> String? {
         var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         for sp in [" ", "\u{00a0}", "\u{202f}", "'", "’", "_"] { t = t.replacingOccurrences(of: sp, with: "") }
         guard !t.isEmpty else { return nil }
@@ -113,8 +120,16 @@ enum Fmt {
         } else if commas == 1 {
             t = t.replacingOccurrences(of: ",", with: ".")
         }
-        guard let v = Double(t), v.isFinite else { return nil }
-        return v
+        return t
+    }
+
+    /// What a number field shows after an edit: a typed comma becomes a dot, as in every price of the app.
+    /// A second separator is ignored: "65.2" + "," + "7" must not turn into 652.7.
+    static func typed(_ new: String, old: String) -> String {
+        let separators = new.filter { $0 == "." || $0 == "," }.count
+        if old.contains("."), separators > 1, new.count == old.count + 1 { return old }
+        guard new.contains(",") else { return new }
+        return normalized(new) ?? new
     }
 
     static func isBlank(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
