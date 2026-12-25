@@ -61,7 +61,7 @@ extension AppModel {
     }
 
     /// Deposits USDC from Arbitrum and returns the transaction hash. `onStep` gets what the user has to do now.
-    func deposit(amount: Double, cctp: Bool, onStep: (String) -> Void) async throws -> String {
+    func deposit(amount: Double, cctp: Bool, onStep: @escaping (String) -> Void) async throws -> String {
         guard network.isMainnet else { throw HLError(L("Deposits from the app are available on Mainnet only")) }
         guard var acc = account, acc.kind == .wallet else {
             throw HLError(L("Connect a wallet in Settings to deposit"))
