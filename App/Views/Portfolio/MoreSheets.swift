@@ -80,6 +80,7 @@ struct EvmCoreSheet: View {
     @State private var amountText = ""
     @State private var evmBalance: Double?
     @State private var busy = false
+    @State private var walletUnanswered = false
 
     private var tokens: [SpotToken] {
         let linked = model.spotTokens.values.filter(\.isEvmLinked)
@@ -120,6 +121,7 @@ struct EvmCoreSheet: View {
                                   disabled: token == nil || (Fmt.parse(amountText) ?? 0) <= 0 || (Fmt.parse(amountText) ?? 0) > available + 1e-9) {
                         guard let token, let a = Fmt.parse(amountText) else { return }
                         busy = true
+                        walletUnanswered = false
                         Task {
                             do {
                                 if toEvm {
@@ -130,13 +132,18 @@ struct EvmCoreSheet: View {
                                     model.show(.success, L("Transaction sent: {0}", Address.short(hash)))
                                 }
                                 dismiss()
-                            } catch { model.show(.error, error.localizedDescription) }
+                            } catch {
+                                walletUnanswered = error is WalletTimeout
+                                model.show(.error, error.localizedDescription)
+                            }
                             busy = false
                         }
                     }
                     .listRowBackground(Color.clear)
                 }
+                WalletSessionSection(unanswered: walletUnanswered && !busy)
             }
+            .onDisappear { if model.walletPairing != nil { WalletConnectService.shared.cancelPairing() } }
             .navigationTitle(L("EVM ⇄ Core"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } } }

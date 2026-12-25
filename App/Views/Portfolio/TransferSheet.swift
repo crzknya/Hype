@@ -27,6 +27,8 @@ struct TransferSheet: View {
     @State private var gasHype: Double?
     /// Last error, also shown under the button (a toast can be missed while the keyboard / sheet moves).
     @State private var lastError: String?
+    @State private var walletLost = false
+    @State private var walletUnanswered = false
 
     var body: some View {
         NavigationStack {
@@ -37,6 +39,7 @@ struct TransferSheet: View {
                 case .send: send
                 case .deposit: deposit
                 }
+                WalletSessionSection(lost: walletLost && !busy, unanswered: walletUnanswered && !busy)
                 if model.activeSubAccount != nil && (kind == .withdraw || kind == .send) {
                     Section {
                         Label(L("You are trading as a sub-account. Switch back to the master account for withdrawals, sends and transfers; move funds with Sub-accounts → Transfer."),
@@ -57,6 +60,12 @@ struct TransferSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } } }
             .keyboardDoneToolbar()
         }
+        .task(id: model.account?.wcTopic) {
+            walletLost = !model.walletReady(chainId: kind == .deposit ? HLBridge.arbitrumChainId : nil)
+            walletUnanswered = false
+        }
+        // Closing the sheet gives up on a connection it was waiting for.
+        .onDisappear { if model.walletPairing != nil { WalletConnectService.shared.cancelPairing() } }
     }
 
     private var title: String {
@@ -281,6 +290,7 @@ struct TransferSheet: View {
                     guard let a = Fmt.parse(amountText) else { return }
                     busy = true
                     lastError = nil
+                    walletUnanswered = false
                     depositHash = nil
                     Task {
                         do {
@@ -293,6 +303,7 @@ struct TransferSheet: View {
                             arbBalance = await model.arbitrumUSDCBalance()
                         } catch {
                             lastError = error.localizedDescription
+                            walletUnanswered = error is WalletTimeout
                             model.show(.error, error.localizedDescription)
                             Haptics.error(enabled: model.haptics)
                             busy = false
@@ -343,6 +354,7 @@ struct TransferSheet: View {
             hideKeyboard()
             busy = true
             lastError = nil
+            walletUnanswered = false
             Task {
                 do {
                     let msg = try await op()
@@ -351,6 +363,7 @@ struct TransferSheet: View {
                     dismiss()
                 } catch {
                     lastError = error.localizedDescription
+                    walletUnanswered = error is WalletTimeout
                     model.show(.error, error.localizedDescription)
                     Haptics.error(enabled: model.haptics)
                 }

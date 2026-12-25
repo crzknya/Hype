@@ -63,15 +63,13 @@ extension AppModel {
     /// Deposits USDC from Arbitrum and returns the transaction hash. `onStep` gets what the user has to do now.
     func deposit(amount: Double, cctp: Bool, onStep: (String) -> Void) async throws -> String {
         guard network.isMainnet else { throw HLError(L("Deposits from the app are available on Mainnet only")) }
-        guard let acc = account, acc.kind == .wallet, let topic = acc.wcTopic else {
+        guard var acc = account, acc.kind == .wallet else {
             throw HLError(L("Connect a wallet in Settings to deposit"))
         }
         guard amount >= HLBridge.minDeposit else { throw HLError(L("Minimum deposit is 5 USDC")) }
         guard !cctp || amount <= HLBridge.maxCctpDeposit else {
             throw HLError(L("Maximum deposit is {0} USDC", Fmt.num(HLBridge.maxCctpDeposit, 0)))
         }
-        // Before any signature: a session without this permission would fail only at the second step.
-        try WalletConnectService.shared.checkTransactions(topic: topic, chainId: HLBridge.arbitrumChainId)
         if let b = await arbitrumUSDCBalance(), amount > b + 0.000001 {
             throw HLError(L("Not enough USDC on Arbitrum: {0}", Fmt.num(b, 2)))
         }
@@ -82,6 +80,12 @@ extension AppModel {
            ERC20.units(hex: eth, decimals: 18) == 0 {
             throw HLError(L("There is no ETH on Arbitrum to pay for gas. A few cents are enough."))
         }
+
+        // Before any signature: a lost session, or one without this network, would fail only later.
+        let ready = try await ensureWallet(chainId: HLBridge.arbitrumChainId, onStep: onStep)
+        acc = ready.account
+        let topic = ready.topic
+        try WalletConnectService.shared.checkTransactions(topic: topic, chainId: HLBridge.arbitrumChainId)
 
         let units = ERC20.baseUnits(amount, decimals: HLBridge.usdcDecimals)
         let hash: String

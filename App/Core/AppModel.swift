@@ -115,6 +115,8 @@ final class AppModel {
     var marketById: [String: Market] = [:]
     /// Liquidations and market-order flow from aggr.trade for the indicators.
     let flow = FlowStore()
+    /// Set while the wallet is asked to connect again (views offer to open it once more or to copy the link).
+    var walletPairing: PairingLink?
     var spotTokens: [Int: SpotToken] = [:]
     var mids: [String: Double] = [:]
     var book = OrderBook()
@@ -408,6 +410,7 @@ final class AppModel {
             }
         })
         Task { await loadCandles() }
+        extendWalletSessions()
         Task { await refreshHistoryThrottled() }
         Task { await refreshFees() }
         Task { await loadLimits() }
@@ -789,6 +792,7 @@ final class AppModel {
             if loops.isEmpty { start() }
             else {
                 socket.connect()
+                extendWalletSessions()
                 // Streams miss whatever happened while the app was suspended (funding, fills, transfers):
                 // reload the history too.
                 Task { await refreshAccount(); await refreshMarkets(); await loadCandles(); await refreshHistoryThrottled() }
@@ -1563,7 +1567,7 @@ final class AppModel {
         }
         let sig: HLSignature
         if acc.kind == .wallet {
-            guard let topic = acc.wcTopic else { throw HLError(L("Wallet is not connected. Reconnect it in Settings.")) }
+            let (_, topic) = try await ensureWallet()
             let app = acc.walletApp.flatMap(WalletApp.init(rawValue:))?.title ?? L("Wallet")
             show(.info, L("Confirm the request in {0}", app))
             sig = try await WalletConnectService.shared.signTypedData(

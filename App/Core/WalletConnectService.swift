@@ -101,13 +101,25 @@ final class WalletConnectService {
         return PairingLink(absolute: uri.absoluteString, encoded: uri.deeplinkUri)
     }
 
-    /// Waits until the wallet approves the session.
-    func waitForSession() async throws -> ConnectedWallet {
+    /// Waits until the wallet approves the session, at most `seconds` spent in this app. `address`, `chainId`: the
+    /// account to pick when the wallet shares several.
+    func waitForSession(address: String? = nil, chainId: UInt64? = nil, seconds: Int? = nil) async throws -> ConnectedWallet {
+        let timer: Task<Void, Never>? = seconds.map { limit in
+            Task { @MainActor [weak self] in
+                for _ in 0..<limit {
+                    try? await Task.sleep(for: .seconds(1))
+                    if Task.isCancelled { return }
+                }
+                self?.settleWaiter?.resume(throwing: WalletTimeout(L("The wallet did not connect. Try again; if it does not open, copy the link into its WalletConnect screen.")))
+                self?.settleWaiter = nil
+            }
+        }
+        defer { timer?.cancel() }
         let session: Session = try await withCheckedThrowingContinuation { cont in
             settleWaiter?.resume(throwing: HLError(L("Cancelled")))
             settleWaiter = cont
         }
-        guard let acc = Self.account(of: session) else { throw HLError(L("The wallet did not share an EVM account")) }
+        guard let acc = Self.account(of: session, address: address, chainId: chainId) else { throw HLError(L("The wallet did not share an EVM account")) }
         return ConnectedWallet(topic: session.topic, address: acc.address, chainId: acc.chainId)
     }
 
@@ -129,14 +141,29 @@ final class WalletConnectService {
         return Self.requiredMethods.isSubset(of: methods)
     }
 
+    /// A live session; with `chainId`, one that can also send transactions on that network.
+    func isReady(topic: String, chainId: UInt64?) -> Bool {
+        guard hasSession(topic: topic) else { return false }
+        guard let chainId else { return true }
+        return (try? checkTransactions(topic: topic, chainId: chainId)) != nil
+    }
+
+    /// Prolongs a session to 7 days from now.
+    func extend(topic: String) async -> Bool {
+        guard hasSession(topic: topic) else { return false }
+        return (try? await Sign.instance.extend(topic: topic)) != nil
+    }
+
     func disconnect(topic: String) {
         configure()
         Task { try? await Sign.instance.disconnect(topic: topic) }
     }
 
-    /// First EVM account of a session: (address, chainId).
-    static func account(of session: Session) -> (address: String, chainId: UInt64)? {
-        guard let acc = session.namespaces["eip155"]?.accounts.first else { return nil }
+    /// EVM account of a session: the wanted address (on the wanted chain if possible), else the first one.
+    static func account(of session: Session, address: String? = nil, chainId: UInt64? = nil) -> (address: String, chainId: UInt64)? {
+        guard let accounts = session.namespaces["eip155"]?.accounts else { return nil }
+        let matching = accounts.filter { $0.address.lowercased() == address?.lowercased() }
+        guard let acc = matching.first(where: { UInt64($0.reference) == chainId }) ?? matching.first ?? accounts.first else { return nil }
         return (acc.address.lowercased(), UInt64(acc.reference) ?? 42161)
     }
 
@@ -156,7 +183,7 @@ final class WalletConnectService {
                 try? await Task.sleep(for: .seconds(1))
                 if Task.isCancelled { return }
             }
-            self?.fail(key, HLError(timeout))
+            self?.fail(key, WalletTimeout(timeout))
         }
         defer { timer.cancel() }
         return try await withTaskCancellationHandler {
@@ -179,13 +206,13 @@ final class WalletConnectService {
     /// Asks the wallet to sign EIP-712 typed data. Opens the wallet app so the user sees the request.
     func signTypedData(topic: String, address: String, chainId: UInt64, json: String, wallet: WalletApp?) async throws -> HLSignature {
         configure()
-        guard hasSession(topic: topic) else { throw HLError(L("Wallet is not connected. Reconnect it in Settings.")) }
+        guard hasSession(topic: topic) else { throw HLError(L("The wallet is disconnected. Try again: it will be asked to connect.")) }
         guard let chain = Blockchain("eip155:\(chainId)") else { throw HLError(L("Unsupported chain")) }
         let params = AnyCodable([address, json])
         let request = try Request(topic: topic, method: "eth_signTypedData_v4", params: params, chainId: chain)
         // A signature that arrives after the time-out is ignored, so nothing is sent behind the user's back.
         let hex = try await send(request, wallet: wallet, seconds: 120,
-                                 timeout: L("The wallet did not answer. Open it and check for a request, then try again. If nothing shows up, reconnect the wallet in Settings."))
+                                 timeout: L("The wallet did not answer. Open it and check for a request, then try again. If nothing shows up, reconnect the wallet."))
         guard let sig = HLSignature(hex: hex) else { throw HLError(L("Unexpected wallet response")) }
         return sig
     }
@@ -251,14 +278,14 @@ extension WalletConnectService {
     /// Throws when the wallet session cannot send transactions on this network.
     func checkTransactions(topic: String, chainId: UInt64) throws {
         configure()
-        guard hasSession(topic: topic) else { throw HLError(L("Wallet is not connected. Reconnect it in Settings.")) }
+        guard hasSession(topic: topic) else { throw HLError(L("The wallet is disconnected. Try again: it will be asked to connect.")) }
         guard sessionSupportsAll(topic: topic) else {
-            throw HLError(L("Reconnect the wallet in Settings to allow deposits (Renew trading key)."))
+            throw HLError(L("The wallet connection does not allow transactions. Connect the wallet again and allow everything it asks for."))
         }
         if let session = Sign.instance.getSessions().first(where: { $0.topic == topic }),
            let accounts = session.namespaces["eip155"]?.accounts,
            !accounts.contains(where: { $0.reference == String(chainId) }) {
-            throw HLError(L("The wallet session does not include this network (chain {0}). Reconnect the wallet in Settings.", chainId))
+            throw HLError(L("The wallet connection does not include this network (chain {0}). Allow this network in the wallet when connecting.", chainId))
         }
     }
 

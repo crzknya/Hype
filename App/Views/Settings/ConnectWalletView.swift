@@ -138,7 +138,8 @@ struct ConnectWalletView: View {
     private func run() async {
         let wc = WalletConnectService.shared
         // After "Deposit first" the wallet is already saved: retry the approval with it.
-        let renew = self.renew ?? savedAccount
+        // (as it is now: a deposit in between may have renewed the session).
+        let renew = (self.renew ?? savedAccount).map { r in model.accounts.first { $0.id == r.id } ?? r }
         do {
             let topic: String
             let addr: String
@@ -221,5 +222,44 @@ struct ConnectWalletView: View {
         guard let out = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)),
               let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
         return UIImage(cgImage: cg)
+    }
+}
+
+/// Wallet connection inside a form: a hint when the session is gone, ways to open the wallet again while it is
+/// being connected, and a reconnect button when the wallet does not answer.
+struct WalletSessionSection: View {
+    @Environment(AppModel.self) private var model
+    /// The session is gone: the next request connects the wallet first.
+    var lost = false
+    /// The wallet did not answer the last request.
+    var unanswered = false
+
+    var body: some View {
+        if model.account?.kind == .wallet {
+            let app = model.connectedWalletApp
+            if let link = model.walletPairing {
+                Section {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(L("Approve the connection in {0}, then come back here", app.title)).font(.subheadline)
+                    }
+                    Button { app.open(uri: link) } label: { Label(L("Open {0} again", app.title), systemImage: "arrow.up.forward.app") }
+                    Button {
+                        UIPasteboard.general.string = link.absolute
+                        model.show(.success, L("Link copied"))
+                    } label: { Label(L("Copy connection link"), systemImage: "doc.on.doc") }
+                    Button(L("Cancel"), role: .cancel) { WalletConnectService.shared.cancelPairing() }
+                }
+            } else if lost || unanswered {
+                Section {
+                    Button { Task { await model.reconnectWallet() } } label: {
+                        Label(L("Reconnect {0}", app.title), systemImage: "link.circle")
+                    }
+                } footer: {
+                    Text(lost ? L("{0} is disconnected. When you continue, it will first ask to approve the connection.", app.title)
+                              : L("If {0} shows no request, the connection may be lost on its side.", app.title))
+                }
+            }
+        }
     }
 }

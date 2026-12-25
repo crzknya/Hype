@@ -712,9 +712,10 @@ extension AppModel {
     /// HyperEVM → HyperCore: a transaction on the HyperEVM (chain 999) signed in the connected wallet.
     func evmToCore(_ token: SpotToken, amount: Double) async throws -> String {
         try requireMasterAccount()
-        guard let acc = account, acc.kind == .wallet, let topic = acc.wcTopic else {
+        guard account?.kind == .wallet else {
             throw HLError(L("Transfers from the HyperEVM are signed in a connected wallet (Settings → Connect wallet)."))
         }
+        let (acc, topic) = try await ensureWallet(chainId: HLBridge.hyperEvmChainId)
         let system = HLBridge.systemAddress(tokenIndex: token.index)
         let wallet = acc.walletApp.flatMap(WalletApp.init(rawValue:))
         let hash: String

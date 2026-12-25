@@ -46,6 +46,10 @@ struct SettingsView: View {
                                 Label(L("Renew trading key for {0}", acc.name), systemImage: "arrow.clockwise.circle")
                             }
                         }
+                        Button { Task { await model.reconnectWallet() } } label: {
+                            Label(L("Reconnect {0}", model.connectedWalletApp.title), systemImage: "link")
+                        }
+                        .disabled(model.walletPairing != nil)
                     }
                     if model.account?.kind == .privateKey {
                         Button { creatingAgent = true } label: { Label(L("Create an API wallet from this account"), systemImage: "key.viewfinder") }
@@ -56,6 +60,7 @@ struct SettingsView: View {
                     Text(L("Connecting a wallet works like app.hyperliquid.xyz: you sign once in the wallet, then trade without prompts; withdrawals and transfers are confirmed in the wallet. Keys are stored in the Keychain on this device only."))
                 }
 
+                WalletSessionSection()
                 ReferralSection()
 
                 Section(L("Language")) {
