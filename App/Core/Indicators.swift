@@ -1,9 +1,11 @@
 import Foundation
 import SwiftUI
+import HyperCore
 
 enum IndicatorKind: String, Codable, CaseIterable, Identifiable {
     case ema, sma, bollinger, vwap, rsi, macd, stochastic, volumeProfile, highLow
     case realizedVol, ewmaVol, garchVol, atr, zscore, momentum, kalman
+    case liquidations, cvd, spotCvd
     var id: String { rawValue }
 
     var title: String {
@@ -24,21 +26,35 @@ enum IndicatorKind: String, Codable, CaseIterable, Identifiable {
         case .zscore: return L("Z-score")
         case .momentum: return L("Momentum (vol-scaled)")
         case .kalman: return L("Kalman filter")
+        case .liquidations: return L("Liquidations")
+        case .cvd: return "CVD (Hyperliquid)"
+        case .spotCvd: return "Spot CVD (Binance + Coinbase)"
         }
     }
 
     /// Drawn in its own pane under the price chart.
     var isPane: Bool {
         switch self {
-        case .rsi, .macd, .stochastic, .realizedVol, .ewmaVol, .garchVol, .atr, .zscore, .momentum: return true
+        case .rsi, .macd, .stochastic, .realizedVol, .ewmaVol, .garchVol, .atr, .zscore, .momentum,
+             .liquidations, .cvd, .spotCvd: return true
         default: return false
+        }
+    }
+
+    /// Data from aggr.trade instead of the candles.
+    var flowSource: MarketFlow.Source? {
+        switch self {
+        case .liquidations: return .liquidations
+        case .cvd: return .hyperliquid
+        case .spotCvd: return .spot
+        default: return nil
         }
     }
 }
 
 /// Groups for the "Add indicator" menu.
 enum IndicatorGroup: String, CaseIterable, Identifiable {
-    case trend, oscillators, volatility, volume
+    case trend, oscillators, volatility, volume, flow
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -46,6 +62,7 @@ enum IndicatorGroup: String, CaseIterable, Identifiable {
         case .oscillators: return L("Oscillators")
         case .volatility: return L("Volatility")
         case .volume: return L("Volume & levels")
+        case .flow: return L("Order flow")
         }
     }
     var icon: String {
@@ -54,6 +71,7 @@ enum IndicatorGroup: String, CaseIterable, Identifiable {
         case .oscillators: return "waveform.path.ecg"
         case .volatility: return "arrow.up.and.down"
         case .volume: return "chart.bar"
+        case .flow: return "flame"
         }
     }
     var kinds: [IndicatorKind] {
@@ -62,6 +80,7 @@ enum IndicatorGroup: String, CaseIterable, Identifiable {
         case .oscillators: return [.rsi, .macd, .stochastic, .zscore, .momentum]
         case .volatility: return [.realizedVol, .ewmaVol, .garchVol, .atr]
         case .volume: return [.volumeProfile, .highLow]
+        case .flow: return [.liquidations, .cvd, .spotCvd]
         }
     }
 }
@@ -99,6 +118,7 @@ struct IndicatorConfig: Identifiable, Codable, Hashable {
         case .zscore: return IndicatorConfig(kind: kind, p1: 20, upper: 2, lower: -2, color: color)
         case .momentum: return IndicatorConfig(kind: kind, p1: 20, upper: 1, lower: -1, color: color)
         case .kalman: return IndicatorConfig(kind: kind, p1: 10, color: color)
+        case .liquidations, .cvd, .spotCvd: return IndicatorConfig(kind: kind, p1: 0, color: color)
         }
     }
 
@@ -129,6 +149,9 @@ struct IndicatorConfig: Identifiable, Codable, Hashable {
         case .zscore: return "Z \(p1)"
         case .momentum: return "TSMOM \(p1)"
         case .kalman: return "Kalman \(p1)"
+        case .liquidations: return L("Liquidations")
+        case .cvd: return "CVD"
+        case .spotCvd: return "Spot CVD"
         }
     }
 }
@@ -434,6 +457,12 @@ struct ChartPane {
     var histogram: [Double?]? = nil
     var fixedRange: (Double, Double)? = nil
     var levels: [Double] = []
+    /// Second histogram, drawn downwards (negative values).
+    var histogramDown: [Double?]? = nil
+    /// USD amounts: the scale fits the values on screen and shows its ends in compact form.
+    var usd = false
+    /// Shown instead of data ("Loading…", "No data for this market").
+    var note: String? = nil
 }
 
 /// Visible-range volume profile settings.
@@ -497,6 +526,9 @@ struct IndicatorLegendItem: Identifiable {
     let visible: Bool
     /// Values in price units (overlays) vs. oscillator units (panes).
     let priceLike: Bool
+    /// USD amounts, in compact form, each with its prefix ("S $1.2M  L $300K").
+    var usd = false
+    var prefixes: [String] = []
 }
 
 struct ChartLayers {
@@ -509,7 +541,8 @@ struct ChartLayers {
     /// Marks of the highest high and lowest low among the candles on screen (with % from the last price).
     var highLow: (color: Color, showPercent: Bool)?
 
-    static func build(_ candles: [Candle], configs: [IndicatorConfig], interval: CandleInterval) -> ChartLayers {
+    static func build(_ candles: [Candle], configs: [IndicatorConfig], interval: CandleInterval,
+                      flow: (MarketFlow.Source) -> FlowInput = { _ in .note("") }) -> ChartLayers {
         var r = ChartLayers()
         guard !candles.isEmpty else { return r }
         let close: [Double] = candles.map(\.c)
@@ -525,9 +558,11 @@ struct ChartLayers {
                 var series = r.overlays[o0...].map(\.values)
                 for pane in r.panes[p0...] {
                     series += pane.lines.map(\.values)
-                    if cfg.kind == .macd, let h = pane.histogram { series.append(h) }
+                    if cfg.kind == .macd || cfg.kind == .liquidations, let h = pane.histogram { series.append(h) }
+                    if let h = pane.histogramDown { series.append(h.map { $0.map { -$0 } }) }
                 }
-                r.items.append(IndicatorLegendItem(id: cfg.id, title: cfg.label, color: color, series: series, visible: true, priceLike: !cfg.kind.isPane))
+                r.items.append(IndicatorLegendItem(id: cfg.id, title: cfg.label, color: color, series: series, visible: true, priceLike: !cfg.kind.isPane,
+                                                   usd: cfg.kind.flowSource != nil, prefixes: cfg.kind == .liquidations ? ["S ", "L "] : []))
             }
             switch cfg.kind {
             case .ema:
@@ -590,6 +625,28 @@ struct ChartLayers {
                 r.panes.append(ChartPane(title: cfg.label, titleColor: color,
                                          lines: [ChartSeries(values: mom, color: color)],
                                          histogram: mom, levels: [cfg.lower, 0, cfg.upper]))
+            case .liquidations, .cvd, .spotCvd:
+                guard let source = cfg.kind.flowSource else { break }
+                var pane = ChartPane(title: cfg.label, titleColor: color, usd: true)
+                switch flow(source) {
+                case .note(let text): pane.note = text
+                case .bars(let bars):
+                    if cfg.kind == .liquidations {
+                        // Shorts up (forced buying), longs down (forced selling).
+                        pane.histogram = bars.map { (b: FlowBar?) -> Double? in
+                            guard let b, b.liqShorts > 0 else { return nil }
+                            return b.liqShorts
+                        }
+                        pane.histogramDown = bars.map { (b: FlowBar?) -> Double? in
+                            guard let b, b.liqLongs > 0 else { return nil }
+                            return -b.liqLongs
+                        }
+                        pane.levels = [0]
+                    } else {
+                        pane.lines = [ChartSeries(values: MarketFlow.cvd(bars, daily: cfg.p1 != 0 && interval.seconds < 86_400), color: color)]
+                    }
+                }
+                r.panes.append(pane)
             case .kalman:
                 r.overlays.append(ChartSeries(values: TA.kalman(close, lag: cfg.p1), color: color, width: 1.5))
             case .volumeProfile:

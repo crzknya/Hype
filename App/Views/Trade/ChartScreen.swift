@@ -449,6 +449,15 @@ struct IndicatorEditor: View {
                 case .kalman:
                     Stepper(L("Smoothing: {0}", config.p1), value: $config.p1, in: 1...100)
                     Text(L("Kalman filter estimate of the price level: smoother than a moving average with less lag. Higher = smoother.")).font(.caption).foregroundStyle(Color.hlMuted)
+                case .liquidations:
+                    Text(L("Positions closed by force on Binance, Bybit, OKX, Bitget and Gate, in USD. Up, green: shorts (S); down, red: longs (L). Hyperliquid's own liquidations are not included.")).font(.caption).foregroundStyle(Color.hlMuted)
+                    flowSourceNote
+                case .cvd, .spotCvd:
+                    Toggle(L("Start over every day (UTC)"), isOn: Binding(get: { config.p1 != 0 }, set: { config.p1 = $0 ? 1 : 0 }))
+                    Text(config.kind == .cvd
+                         ? L("Running total of market buys minus market sells on Hyperliquid, in USD. Price up while CVD falls: the rise isn't driven by market buyers. The shape matters, not the number: it counts from the oldest loaded candle.")
+                         : L("The same running total on the spot markets of Binance and Coinbase. If it rises with the price, real buying is behind the move, not only leverage.")).font(.caption).foregroundStyle(Color.hlMuted)
+                    flowSourceNote
                 case .highLow:
                     Toggle(L("Distance from the current price, %"), isOn: Binding(get: { config.p2 != 0 }, set: { config.p2 = $0 ? 1 : 0 }))
                     Text(L("Marks the highest high and the lowest low among the candles on screen; updates as you scroll and zoom.")).font(.caption).foregroundStyle(Color.hlMuted)
@@ -479,6 +488,10 @@ struct IndicatorEditor: View {
         }
         .navigationTitle(config.label)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var flowSourceNote: some View {
+        Text(L("Data from aggr.trade, a third-party server: larger coins only, updated every 30 seconds. While the indicator is on, the server sees your IP address and the market you view.")).font(.caption).foregroundStyle(Color.hlMuted)
     }
 
     private func presets(_ values: [Int], set: @escaping (Int) -> Void) -> some View {

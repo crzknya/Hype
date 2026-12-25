@@ -739,6 +739,24 @@ struct CandleChart: View {
         var lo: Double, hi: Double
         if let fr = pane.fixedRange {
             lo = fr.0; hi = fr.1
+        } else if pane.usd {
+            // Fits what is on screen; histograms always include zero.
+            var a = Double.infinity, b = -Double.infinity
+            for line in pane.lines { for i in r where i < line.values.count { if let v = line.values[i] { a = min(a, v); b = max(b, v) } } }
+            for h in [pane.histogram, pane.histogramDown].compactMap({ $0 }) {
+                a = min(a, 0); b = max(b, 0)
+                for i in r where i < h.count { if let v = h[i] { a = min(a, v); b = max(b, v) } }
+            }
+            if a > b { a = 0; b = 0 }
+            let pad = b > a ? (b - a) * 0.08 : 1
+            lo = a - pad; hi = b + pad
+            if b > a {
+                for v in [b, a] where v != 0 {
+                    let yy = top + 2 + CGFloat((hi - v) / (hi - lo)) * (height - 4)
+                    ctx.draw(Text(Fmt.compact(v)).font(.system(size: 8, design: .monospaced)).foregroundColor(.hlMuted),
+                             at: CGPoint(x: plotW + 4, y: min(max(yy, top + 6), top + height - 6)), anchor: .leading)
+                }
+            }
         } else {
             var m = 0.0
             for line in pane.lines { for i in r where i < line.values.count { if let v = line.values[i] { m = max(m, abs(v)) } } }
@@ -756,11 +774,18 @@ struct CandleChart: View {
             var path = Path()
             path.move(to: CGPoint(x: 0, y: y(lv))); path.addLine(to: CGPoint(x: plotW, y: y(lv)))
             pctx.stroke(path, with: .color(Color.hlInk.opacity(0.18)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            ctx.draw(Text(Fmt.input(lv, 2)).font(.system(size: 8, design: .monospaced)).foregroundColor(.hlMuted),
-                     at: CGPoint(x: plotW + 4, y: y(lv)), anchor: .leading)
+            // The ends of a USD scale are labelled above; its zero line needs no number.
+            if !pane.usd {
+                ctx.draw(Text(Fmt.input(lv, 2)).font(.system(size: 8, design: .monospaced)).foregroundColor(.hlMuted),
+                         at: CGPoint(x: plotW + 4, y: y(lv)), anchor: .leading)
+            }
+        }
+        if let note = pane.note {
+            pctx.draw(Text(note).font(.system(size: 10)).foregroundColor(.hlMuted),
+                      at: CGPoint(x: plotW / 2, y: top + height / 2), anchor: .center)
         }
 
-        if let h = pane.histogram {
+        for h in [pane.histogram, pane.histogramDown].compactMap({ $0 }) {
             let cw = spacing
             let zero = y(0)
             for i in r where i < h.count {
@@ -775,7 +800,7 @@ struct CandleChart: View {
         // Title with the latest value
         var title = pane.title
         if let first = pane.lines.first, let v = lastValue(first.values, before: r.upperBound) {
-            title += "  " + Fmt.num(v, abs(v) >= 100 ? 1 : (abs(v) >= 1 ? 2 : 4))
+            title += "  " + (pane.usd ? Fmt.compactUsd(v) : Fmt.num(v, abs(v) >= 100 ? 1 : (abs(v) >= 1 ? 2 : 4)))
         }
         ctx.draw(Text(title).font(.system(size: 9, weight: .semibold)).foregroundColor(pane.titleColor),
                  at: CGPoint(x: 4, y: top + 8), anchor: .leading)
@@ -800,6 +825,16 @@ struct CandleChart: View {
             return min(lastIdx, max(0, idx))
         }
         return visibleRange(plotW: plotW).last.map { min($0, lastIdx) } ?? lastIdx
+    }
+
+    private func legendValues(_ item: IndicatorLegendItem, at i: Int, decimals dec: Int) -> String {
+        var parts: [String] = []
+        for (n, s) in item.series.enumerated() {
+            guard i < s.count, let v = s[i] else { continue }
+            if item.usd { parts.append((n < item.prefixes.count ? item.prefixes[n] : "") + Fmt.compactUsd(v)) }
+            else { parts.append(item.priceLike ? Fmt.price(v, decimals: dec) : Fmt.num(v, 2)) }
+        }
+        return parts.joined(separator: "  ")
     }
 
     @ViewBuilder
@@ -836,9 +871,7 @@ struct CandleChart: View {
                         Circle().fill(item.color.opacity(item.visible ? 1 : 0.35)).frame(width: 5, height: 5)
                         Text(item.title).foregroundStyle(item.visible ? item.color : Color.hlMuted.opacity(0.6))
                         if item.visible, let i = idx {
-                            Text(item.series.compactMap { s in i < s.count ? s[i] : nil }
-                                .map { item.priceLike ? Fmt.price($0, decimals: dec) : Fmt.num($0, 2) }
-                                .joined(separator: "  "))
+                            Text(legendValues(item, at: i, decimals: dec))
                         }
                         if let onToggleIndicator {
                             Button { onToggleIndicator(item.id) } label: {

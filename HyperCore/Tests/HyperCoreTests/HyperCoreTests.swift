@@ -232,4 +232,57 @@ final class HyperCoreTests: XCTestCase {
         let m = MP.map([("a", .int(1)), ("b", .str("x\"y")), ("c", .arr([.bool(true), .null]))])
         XCTAssertEqual(m.json(), "{\"a\":1,\"b\":\"x\\\"y\",\"c\":[true,null]}")
     }
+
+    // MARK: Market flow (aggr.trade)
+
+    func testMarketFlowMarkets() {
+        let products: Set<String> = ["BINANCE_FUTURES:btcusdt", "BYBIT:BTCUSDT", "BYBIT:BTCUSDT-SPOT", "HUOBI:BTC-USDT", "OKEX:BTC-USDT-SWAP",
+                                     "BINANCE:btcusdt", "COINBASE:BTC-USD", "HYPERLIQUID:BTC", "HYPERLIQUID:kSHIB", "HYPERLIQUID:xyz:NVDA", "BINANCE:shibusdt"]
+        XCTAssertEqual(MarketFlow.markets(.liquidations, coin: "BTC", base: "BTC", products: products),
+                       ["BINANCE_FUTURES:btcusdt", "BYBIT:BTCUSDT", "OKEX:BTC-USDT-SWAP"])
+        XCTAssertEqual(MarketFlow.markets(.spot, coin: "BTC", base: "BTC", products: products), ["BINANCE:btcusdt", "COINBASE:BTC-USD"])
+        XCTAssertEqual(MarketFlow.base(ofPerp: "kSHIB"), "SHIB")
+        XCTAssertEqual(MarketFlow.base(ofPerp: "HYPE"), "HYPE")
+        XCTAssertNil(MarketFlow.base(ofPerp: "xyz:NVDA"))
+        XCTAssertEqual(MarketFlow.markets(.spot, coin: "kSHIB", base: "SHIB", products: products), ["BINANCE:shibusdt"])
+        XCTAssertEqual(MarketFlow.markets(.hyperliquid, coin: "xyz:NVDA", base: nil, products: products), ["HYPERLIQUID:xyz:NVDA"])
+        XCTAssertEqual(MarketFlow.markets(.liquidations, coin: "xyz:NVDA", base: nil, products: products), [])
+        XCTAssertEqual(MarketFlow.url(from: 1000, to: 2000, barMs: 60_000, markets: ["A:b", "C:d-E_F"])?.absoluteString,
+                       "https://api.aggr.trade/historical/1000/2000/60000/A%3Ab%2BC%3Ad-E_F")
+    }
+
+    func testMarketFlowParse() throws {
+        // Shape of a real response: closed bars as arrays (null = no liquidation data), the last seconds as objects in ms.
+        let json = """
+        {"format":"point","columns":{"time":0,"cbuy":1,"close":2,"csell":3,"high":4,"lbuy":5,"low":6,"lsell":7,"market":8,"open":9,"vbuy":10,"vsell":11},
+        "results":[[3600,1,10,1,11,5.5,9,2,"A:x",10,100,40],[3600,1,10,1,11,null,9,null,"B:y",10,10,30],[7200,1,10,1,11,1,9,0,"A:x",10,50,60],
+        {"time":7215000,"market":"A:x","cbuy":1,"csell":1,"vbuy":5,"vsell":1.5,"lbuy":2,"lsell":3,"open":1,"high":1,"low":1,"close":1}]}
+        """
+        let bars = try MarketFlow.parse(Data(json.utf8), barMs: 3_600_000)
+        XCTAssertEqual(bars["A:x"]?[7_200_000], FlowBar(t: 7_200_000, buy: 55, sell: 61.5, liqShorts: 3, liqLongs: 3))
+        XCTAssertEqual(bars["B:y"]?[3_600_000], FlowBar(t: 3_600_000, buy: 10, sell: 30))
+        let sum = MarketFlow.sum(bars, markets: ["A:x", "B:y"])
+        XCTAssertEqual(sum, [FlowBar(t: 3_600_000, buy: 110, sell: 70, liqShorts: 5.5, liqLongs: 2),
+                             FlowBar(t: 7_200_000, buy: 55, sell: 61.5, liqShorts: 3, liqLongs: 3)])
+        XCTAssertEqual(try MarketFlow.parse(Data(#"{"format":"point","results":[]}"#.utf8), barMs: 60_000).count, 0)
+        XCTAssertThrowsError(try MarketFlow.parse(Data(#"{"error":"3d timeframe isn't supported"}"#.utf8), barMs: 60_000))
+        XCTAssertThrowsError(try MarketFlow.parse(Data("<html>".utf8), barMs: 60_000))
+    }
+
+    func testMarketFlowAlign() {
+        let day = 86_400_000.0
+        let bars = [FlowBar(t: 2 * day, buy: 5, sell: 1), FlowBar(t: 3 * day, buy: 1, sell: 3), FlowBar(t: 5 * day, buy: 10)]
+        // Before the first bar: nil. A covered candle without trades: zero. A candle after the last refresh: nil.
+        let a = MarketFlow.align(bars, opens: [1, 2, 3, 4, 5, 6].map { $0 * day }, covered: 0...(5.5 * day))
+        XCTAssertEqual(MarketFlow.cvd(a, daily: false), [nil, 4, 2, 2, 12, nil])
+        XCTAssertEqual(MarketFlow.cvd(a, daily: true), [nil, 4, -2, 0, 10, nil])
+        // Two-day candles add up their days; bars before the first candle are ignored.
+        let b = MarketFlow.align(bars, opens: [3 * day, 5 * day], covered: 0...(6 * day))
+        XCTAssertEqual(MarketFlow.cvd(b, daily: false), [-2, 8])
+        // A candle that starts before the loaded range would be incomplete: nil.
+        let c = MarketFlow.align(bars, opens: [2 * day, 4 * day], covered: (3 * day)...(6 * day))
+        XCTAssertEqual(MarketFlow.cvd(c, daily: false), [nil, 10])
+        XCTAssertEqual(MarketFlow.align([], opens: [day], covered: 0...day), [nil])
+        XCTAssertEqual(MarketFlow.align(bars, opens: [], covered: 0...day), [])
+    }
 }

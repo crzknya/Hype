@@ -73,7 +73,7 @@ final class AppModel {
             bigTrades = Array(trades.filter { $0.px * $0.sz >= minTradeUsd }.prefix(300))
         }
     }
-    var indicators: [IndicatorConfig] = IndicatorConfig.defaults { didSet { save() } }
+    var indicators: [IndicatorConfig] = IndicatorConfig.defaults { didSet { save(); if !loading { updateFlow() } } }
     var showVolume = true { didSet { save() } }
     var chartHeight: Double = 250 { didSet { save() } }
     /// Chart bar width (zoom), kept when switching markets or intervals; stored on its own key (changes often).
@@ -113,6 +113,8 @@ final class AppModel {
     var hip3: [Market] = []
     var perpDexs: [PerpDex] = []
     var marketById: [String: Market] = [:]
+    /// Liquidations and market-order flow from aggr.trade for the indicators.
+    let flow = FlowStore()
     var spotTokens: [Int: SpotToken] = [:]
     var mids: [String: Double] = [:]
     var book = OrderBook()
@@ -188,7 +190,7 @@ final class AppModel {
     var stakedHype: Double = 0
 
     // MARK: UI
-    var tab: AppTab = .markets { didSet { if oldValue != tab { updateMarketStreams() } } }
+    var tab: AppTab = .markets { didSet { if oldValue != tab { updateMarketStreams(); updateFlow() } } }
     /// Bumped when the user taps the Trade tab while it is already open (switches Chart ⇄ Order).
     var tradeTabReselected = 0
     var toast: Toast?
@@ -398,6 +400,13 @@ final class AppModel {
                 await self?.refreshHistoryThrottled()
             }
         })
+        loops.append(Task { [weak self] in
+            // Does nothing unless a Liquidations / CVD indicator is on the open chart.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(self?.energySaving == true ? 60 : 30))
+                self?.updateFlow()
+            }
+        })
         Task { await loadCandles() }
         Task { await refreshHistoryThrottled() }
         Task { await refreshFees() }
@@ -526,9 +535,9 @@ final class AppModel {
 
     func chartLayers() -> ChartLayers {
         let last = candles.last
-        let key = "\(candles.count)|\(candles.first?.t ?? 0)|\(last?.t ?? 0)|\(last?.c ?? 0)|\(last?.h ?? 0)|\(last?.l ?? 0)|\(last?.v ?? 0)|\(interval.rawValue)|\(indicators.hashValue)"
+        let key = "\(candles.count)|\(candles.first?.t ?? 0)|\(last?.t ?? 0)|\(last?.c ?? 0)|\(last?.h ?? 0)|\(last?.l ?? 0)|\(last?.v ?? 0)|\(interval.rawValue)|\(indicators.hashValue)|\(flow.version)|\(selectedCoin)|\(network.rawValue)"
         if let c = layersCache, c.key == key { return c.layers }
-        let layers = ChartLayers.build(candles, configs: indicators, interval: interval)
+        let layers = ChartLayers.build(candles, configs: indicators, interval: interval, flow: { flowInput($0) })
         layersCache = (key, layers)
         return layers
     }
@@ -1280,6 +1289,7 @@ final class AppModel {
             sourceCandles = fresh
             candles = iv.aggregate(fresh)
             candleHistoryEnd = "\(coin)|\(iv.rawValue)"
+            updateFlow()
             return
         }
         // Keep older history already loaded by scrolling back; replace the recent part (fills gaps after
@@ -1292,6 +1302,7 @@ final class AppModel {
             candles = fresh
             candleHistoryEnd = ""
         }
+        updateFlow()
     }
 
     /// Daily candles behind the Monday-based weeks / calendar months.
@@ -1315,6 +1326,7 @@ final class AppModel {
         let older = j.array.map(Candle.init).filter { $0.t < current.t }.sorted { $0.t < $1.t }
         if older.isEmpty { candleHistoryEnd = key; return }      // the exchange keeps a limited history
         candles = older + candles
+        updateFlow()
     }
 
     // MARK: WebSocket
