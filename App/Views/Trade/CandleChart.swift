@@ -51,6 +51,10 @@ struct CandleChart: View {
     var showVolume = true
     var logScale = false
     var intervalSeconds: Double = 3600
+    /// False for candles by trades or volume: they are not evenly spaced in time.
+    var evenTime = true
+    /// Shown under the last price in place of the time left, for such candles.
+    var progress: String? = nil
     /// Close time (seconds) of a candle from its open time; calendar months are not fixed-length.
     var closeTime: ((Double) -> Double)? = nil
     /// Called when the view nears the oldest loaded candle.
@@ -174,8 +178,8 @@ struct CandleChart: View {
             .onChange(of: candles.last?.t) { old, new in
                 // A new candle while scrolled back in history: keep the same candles on screen.
                 guard let old, let new, new > old, rightOffset < 0 else { return }
-                let added = max(1, Int(((new - old) / 1000 / max(intervalSeconds, 1)).rounded()))
-                rightOffset -= CGFloat(added)
+                let added = candles.count - 1 - (candles.lastIndex { $0.t <= old } ?? -1)
+                rightOffset -= CGFloat(max(1, added))
             }
             .onChange(of: logScale) { _, _ in autoScale = true }
             .onChange(of: drawing?.tool) { _, tool in
@@ -559,8 +563,8 @@ struct CandleChart: View {
                 // Time left until the current candle closes.
                 let close = closeTime?(last.t / 1000) ?? last.t / 1000 + intervalSeconds
                 let remaining = Int(close - now.timeIntervalSince1970)
-                if remaining > 0 && lastVisible && intervalSeconds >= 5 {
-                    let text = remaining >= 3600 ? Fmt.countdown(remaining) : String(format: "%02d:%02d", remaining / 60, remaining % 60)
+                if lastVisible && (evenTime ? remaining > 0 && intervalSeconds >= 5 : progress != nil) {
+                    let text = !evenTime ? progress ?? "" : remaining >= 3600 ? Fmt.countdown(remaining) : String(format: "%02d:%02d", remaining / 60, remaining % 60)
                     // Below the price tag, or above it near the bottom edge.
                     let ty = yy + 16 <= mainH - 7 ? yy + 16 : yy - 16
                     // Opaque so nothing on the axis shows through.
@@ -596,20 +600,23 @@ struct CandleChart: View {
         let units: [Double] = [5, 10, 15, 30, 60, 300, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800, 2_592_000]
         let iv = max(intervalSeconds, 1)
         let unit = units.first { $0 >= iv && CGFloat($0 / iv) * spacing >= 70 } ?? max(iv, Double(Int(ceil(70 / spacing))) * iv)
-        let barsPerLabel = max(1, Int((unit / iv).rounded()))
+        let barsPerLabel = evenTime ? max(1, Int((unit / iv).rounded())) : max(1, Int(ceil(70 / spacing)))
+        let labelSeconds = evenTime ? unit < 60 : Double(barsPerLabel) * ivMs < 300_000
         var prevDay: Int?
         let cal = Calendar.current
         for i in r {
             let t = candles[i].t / 1000
-            guard Int((t / iv).rounded()) % barsPerLabel == 0 else { continue }
+            guard (evenTime ? Int((t / iv).rounded()) : i) % barsPerLabel == 0 else { continue }
             let xx = x(i)
             guard xx > 12, xx < plotW - 12 else { continue }
             let date = Date(timeIntervalSince1970: t)
             let day = cal.ordinality(of: .day, in: .era, for: date) ?? 0
-            let showDay = unit >= 86400 || (prevDay != nil && prevDay != day) || cal.component(.hour, from: date) == 0 && cal.component(.minute, from: date) == 0
+            let newDay = prevDay != nil && prevDay != day
+            let midnight = evenTime && cal.component(.hour, from: date) == 0 && cal.component(.minute, from: date) == 0
+            let showDay = newDay || midnight || (evenTime && unit >= 86400)
             prevDay = day
-            let text = showDay ? CandleChart.dayFormatter.string(from: date) : (unit < 60 ? Fmt.timeFmt : CandleChart.timeFormatter).string(from: date)
-            ctx.draw(Text(text).font(.system(size: 9, weight: showDay && unit < 86400 ? .semibold : .regular)).foregroundColor(.hlMuted),
+            let text = showDay ? CandleChart.dayFormatter.string(from: date) : (labelSeconds ? Fmt.timeFmt : CandleChart.timeFormatter).string(from: date)
+            ctx.draw(Text(text).font(.system(size: 9, weight: showDay && (unit < 86400 || !evenTime) ? .semibold : .regular)).foregroundColor(.hlMuted),
                      at: CGPoint(x: xx, y: size.height - timeH / 2))
         }
 
@@ -1064,7 +1071,12 @@ final class ChartPanRecognizer: UIPanGestureRecognizer {
 // MARK: - Drawings
 
 extension CandleChart {
-    private var ivMs: Double { max(intervalSeconds, 1) * 1000 }
+    /// Candle length in ms; the average one when candles are not even in time.
+    private var ivMs: Double {
+        guard !evenTime else { return max(intervalSeconds, 1) * 1000 }
+        guard candles.count > 1, let a = candles.first, let b = candles.last else { return 1000 }
+        return max(100, (b.t - a.t) / Double(candles.count - 1))
+    }
 
     /// Fractional candle index under an x coordinate (inverse of x(i)).
     fileprivate func fracIndex(atX x: CGFloat) -> Double {

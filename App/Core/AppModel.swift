@@ -102,6 +102,8 @@ final class AppModel {
     var tradeLayout: TradeLayout = .sheet { didSet { save() } }
     var lastOrderType = "market" { didSet { save() } }
     var visibleIntervals: [CandleInterval] = CandleInterval.quick { didSet { save() } }
+    /// Tick and volume candle sizes entered by the user.
+    var customIntervals: [CandleInterval] = [] { didSet { save() } }
     var theme: AppTheme = AppTheme.current {
         didSet { AppTheme.current = theme; save(); ThemeAppearance.apply() }
     }
@@ -250,6 +252,7 @@ final class AppModel {
             if !parsed.isEmpty { visibleIntervals = parsed }
         }
         selectedCoin = d.string(forKey: "selectedCoin") ?? "BTC"
+        customIntervals = (d.stringArray(forKey: "customIntervals") ?? []).compactMap(CandleInterval.init(rawValue:))
         interval = CandleInterval(rawValue: d.string(forKey: "interval") ?? "") ?? .h1
         locked = biometricLock
         if activeAccountId == nil { activeAccountId = accounts.first?.id }
@@ -263,8 +266,7 @@ final class AppModel {
             if c { self.wsError = nil }
             // After a dropped connection the account streams resume without the gap: fill it from REST.
             if reconnected {
-                // The trades missed meanwhile would leave a hole in the 1s candles: start them over.
-                self.resetSecondBars()
+                self.tradesInterrupted = true
                 Task { await self.refreshHistoryThrottled() }
             }
         }
@@ -303,6 +305,7 @@ final class AppModel {
         d.set(tradeLayout.rawValue, forKey: "tradeLayout")
         d.set(lastOrderType, forKey: "lastOrderType")
         d.set(visibleIntervals.map(\.rawValue), forKey: "visibleIntervals")
+        d.set(customIntervals.map(\.rawValue), forKey: "customIntervals")
     }
 
     // MARK: Derived
@@ -441,7 +444,7 @@ final class AppModel {
         spotTokens = [:]; categories = [:]; outcomeSpecs = []; outcomeQuestions = []; outcomeCtx = [:]; subAccounts = []
         book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; trades = []; bigTrades = []
         candles = []; sourceCandles = []; candleHistoryEnd = ""
-        resetSecondBars()
+        resetLocalBars()
         socket.setURL(network.ws)
         Task {
             await refreshMarkets()
@@ -686,7 +689,7 @@ final class AppModel {
         if pause {
             marketSubs(selectedCoin).forEach { socket.unsubscribe($0) }
         } else {
-            resetSecondBars()
+            tradesInterrupted = true
             marketSubs(selectedCoin).forEach { socket.subscribe($0) }
             Task { await loadCandles() }
         }
@@ -706,41 +709,94 @@ final class AppModel {
         }
     }
 
-    // MARK: 1s candles
+    // MARK: Candles built from the live trades (1s, ticks, volume)
 
-    /// Collected for the selected market all the time, so switching to 1s shows everything since it was opened.
+    /// Trades of the selected market since it was opened, so that switching to such candles shows all of them.
+    @ObservationIgnored private var tradeLog: [TradeBars.Trade] = []
     @ObservationIgnored private var secondBars = SecondBars()
-    @ObservationIgnored private var secondFlushScheduled = false
+    @ObservationIgnored private var tradeBars: TradeBars?
+    /// The trades stream was off; some trades may be missing.
+    @ObservationIgnored private var tradesInterrupted = false
+    @ObservationIgnored private var localFlushScheduled = false
+    /// How full the last tick / volume candle is ("37/50", "42%").
+    var localBarProgress: String?
 
-    private func resetSecondBars() {
+    private func resetLocalBars() {
+        tradeLog = []
         secondBars = SecondBars()
+        tradeBars = nil
+        tradesInterrupted = false
+        localBarProgress = nil
         if interval.isLocal { candles = [] }
     }
 
-    private func publishSecondBars() {
-        guard interval.isLocal else { return }
-        candles = secondBars.bars.map { Candle(t: $0.t, o: $0.o, h: $0.h, l: $0.l, c: $0.c, v: $0.v) }
-    }
-
-    private func scheduleSecondBarsFlush() {
-        guard !secondFlushScheduled else { return }
-        secondFlushScheduled = true
+    private func collectForBars(_ new: [PublicTrade], gap: Bool) {
+        // Second candles are evenly spaced in time: a hole in them would look like a quiet market, so they start over.
+        // Tick and volume candles go on with a new candle.
+        if gap { secondBars = SecondBars() }
+        for (i, t) in new.enumerated() {
+            let trade = TradeBars.Trade(time: t.time.timeIntervalSince1970 * 1000, px: t.px, sz: t.sz, afterGap: gap && i == 0)
+            secondBars.add(timeMs: trade.time, px: trade.px, sz: trade.sz)
+            tradeBars?.add(trade)
+            tradeLog.append(trade)
+        }
+        if tradeLog.count > 33_000 { tradeLog.removeFirst(tradeLog.count - 30_000) }
+        guard interval.isLocal, !localFlushScheduled else { return }
+        localFlushScheduled = true
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: self?.batchDelay(250, saving: 1000) ?? .milliseconds(250))
             guard let self else { return }
-            self.secondFlushScheduled = false
-            self.publishSecondBars()
+            self.localFlushScheduled = false
+            self.publishLocalBars()
         }
+    }
+
+    private func publishLocalBars() {
+        guard interval.isLocal else { return }
+        var bars = secondBars.bars
+        var progress: String?
+        if let size = interval.tradeSize {
+            if tradeBars?.size != size {
+                var b = TradeBars(size: size)
+                tradeLog.forEach { b.add($0) }
+                tradeBars = b
+            }
+            if let b = tradeBars, !b.bars.isEmpty {
+                bars = b.bars
+                if case .ticks(let n) = size, n < 1000 { progress = "\(Int(b.filled))/\(n)" }
+                else { progress = "\(Int(min(b.filled / b.target, 1) * 100))%" }
+            } else {
+                bars = []
+            }
+        }
+        candles = bars.map { Candle(t: $0.t, o: $0.o, h: $0.h, l: $0.l, c: $0.c, v: $0.v) }
+        if localBarProgress != progress { localBarProgress = progress }
+    }
+
+    /// Trades and dollars per minute over the last five minutes, to choose a candle size; nil until known.
+    func tradePace() -> (trades: Double, usd: Double)? {
+        guard let first = tradeLog.first else { return nil }
+        let now = Date().timeIntervalSince1970 * 1000
+        let start = max(now - 300_000, tradeLog.last(where: { $0.afterGap })?.time ?? first.time)
+        let minutes = (now - start) / 60_000
+        guard minutes >= 0.25 else { return nil }
+        var count = 0.0, usd = 0.0
+        for t in tradeLog.reversed() {
+            if t.time < start { break }
+            count += 1
+            usd += t.px * t.sz
+        }
+        return (count / minutes, usd / minutes)
     }
 
     private func addTrades(_ new: [PublicTrade]) {
         var seen = Set(trades.map(\.tid))
         let fresh = new.reversed().filter { seen.insert($0.tid).inserted }
+        // After an interruption the stream starts with the latest trades. If one of them is known, nothing was missed.
+        let gap = tradesInterrupted && fresh.count == new.count && !tradeLog.isEmpty
+        tradesInterrupted = false
         guard !fresh.isEmpty else { return }
-        for t in fresh.reversed().sorted(by: { $0.time < $1.time }) {
-            secondBars.add(timeMs: t.time.timeIntervalSince1970 * 1000, px: t.px, sz: t.sz)
-        }
-        if interval.isLocal { scheduleSecondBarsFlush() }
+        collectForBars(fresh.reversed().sorted { $0.time < $1.time }, gap: gap)
         trades = Array((fresh + trades).prefix(500))
         if minTradeUsd > 0 {
             let big = fresh.filter { $0.px * $0.sz >= minTradeUsd }
@@ -774,7 +830,7 @@ final class AppModel {
         socket.unsubscribe(.map([("type", .str("bbo")), ("coin", .str(old))]))
         if let u = userAddress { socket.unsubscribe(.map([("type", .str("activeAssetData")), ("user", .str(u)), ("coin", .str(old))])) }
         book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; trades = []; bigTrades = []; candles = []; sourceCandles = []; candleHistoryEnd = ""; activeAsset = ActiveAssetData()
-        resetSecondBars()
+        resetLocalBars()
         pendingPrice = nil
         subscribeCoin(selectedCoin)
         Task { await loadCandles() }
@@ -805,8 +861,22 @@ final class AppModel {
             if visibleIntervals.count > 1 { visibleIntervals.remove(at: i) }
         } else {
             visibleIntervals.append(iv)
-            visibleIntervals.sort { $0.seconds < $1.seconds }
+            visibleIntervals.sort { $0.order < $1.order }
         }
+    }
+
+    /// Adds a tick / volume size of the user's own and opens it.
+    func addCustomInterval(_ iv: CandleInterval) {
+        if !(CandleInterval.tickPresets + CandleInterval.volumePresets + customIntervals).contains(iv) {
+            customIntervals = (customIntervals + [iv]).sorted { $0.order < $1.order }
+        }
+        interval = iv
+    }
+
+    func removeCustomInterval(_ iv: CandleInterval) {
+        customIntervals.removeAll { $0 == iv }
+        if visibleIntervals.contains(iv) { toggleIntervalVisibility(iv) }
+        if interval == iv { interval = .m1 }
     }
 
     /// Messages per second by channel over the last few seconds (diagnostics in Settings).
@@ -1356,7 +1426,7 @@ final class AppModel {
 
     func loadCandles() async {
         let coin = selectedCoin, iv = interval, net = network
-        if iv.isLocal { publishSecondBars(); updateFlow(); return }
+        if iv.isLocal { publishLocalBars(); updateFlow(); return }
         candlesLoading = true
         defer { candlesLoading = false }
         let end = Date().timeIntervalSince1970 * 1000

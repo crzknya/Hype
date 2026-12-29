@@ -328,4 +328,27 @@ final class HyperCoreTests: XCTestCase {
         b.add(timeMs: 100_000, px: 10, sz: 1)
         XCTAssertEqual(b.bars.count, 1)
     }
+
+    func testTradeBars() {
+        var b = TradeBars(size: .ticks(2))
+        b.add(.init(time: 100, px: 10, sz: 1))
+        XCTAssertEqual(b.filled, 1)
+        b.add(.init(time: 100, px: 12, sz: 2))
+        b.add(.init(time: 100, px: 11, sz: 1))              // same millisecond: the next candle gets its own time
+        XCTAssertEqual(b.bars, [.init(t: 100, o: 10, h: 12, l: 10, c: 12, v: 3), .init(t: 101, o: 11, h: 11, l: 11, c: 11, v: 1)])
+        b.add(.init(time: 900, px: 9, sz: 1, afterGap: true))   // the unfinished candle stays as it was
+        b.add(.init(time: 950, px: 8, sz: 1))
+        XCTAssertEqual(b.bars.count, 3)
+        XCTAssertEqual(b.bars.last, .init(t: 900, o: 9, h: 9, l: 8, c: 8, v: 2))
+
+        var v = TradeBars(size: .volume(100), limit: 10)
+        v.add(.init(time: 1, px: 10, sz: 6))
+        v.add(.init(time: 2, px: 10, sz: 5))                // 110 of 100: full
+        v.add(.init(time: 3, px: 10, sz: 500))              // one large trade is one candle
+        v.add(.init(time: 4, px: 10, sz: 1))
+        XCTAssertEqual(v.bars.map(\.v), [11, 500, 1])
+        XCTAssertEqual(v.filled, 10)
+        for i in 5...60 { v.add(.init(time: Double(i), px: 10, sz: 20)) }
+        XCTAssertLessThanOrEqual(v.bars.count, 11)
+    }
 }

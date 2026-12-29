@@ -308,7 +308,14 @@ enum TA {
     // MARK: Volatility, z-score, momentum, Kalman
 
     /// Bars per year for annualizing (crypto trades 24/7).
-    static func barsPerYear(_ interval: CandleInterval) -> Double { 365 * 86_400 / max(interval.seconds, 1) }
+    static func barsPerYear(_ interval: CandleInterval, _ candles: [Candle]) -> Double {
+        var length = interval.seconds
+        // Candles by trades or volume: their average length on the chart.
+        if interval.tradeSize != nil, candles.count > 1, let a = candles.first, let b = candles.last {
+            length = (b.t - a.t) / 1000 / Double(candles.count - 1)
+        }
+        return 365 * 86_400 / max(length, 0.001)
+    }
 
     static func logReturns(_ x: [Double]) -> [Double?] {
         var r = [Double?](repeating: nil, count: x.count)
@@ -605,14 +612,14 @@ struct ChartLayers {
                 r.highLow = (color, cfg.p2 != 0)
             case .realizedVol:
                 r.panes.append(ChartPane(title: cfg.label + " %", titleColor: color,
-                                         lines: [ChartSeries(values: TA.realizedVol(close, cfg.p1, annualize: TA.barsPerYear(interval)), color: color)]))
+                                         lines: [ChartSeries(values: TA.realizedVol(close, cfg.p1, annualize: TA.barsPerYear(interval, candles)), color: color)]))
             case .ewmaVol:
                 r.panes.append(ChartPane(title: cfg.label + " %", titleColor: color,
-                                         lines: [ChartSeries(values: TA.ewmaVol(close, lambda: Double(cfg.p1) / 100, annualize: TA.barsPerYear(interval)), color: color)]))
+                                         lines: [ChartSeries(values: TA.ewmaVol(close, lambda: Double(cfg.p1) / 100, annualize: TA.barsPerYear(interval, candles)), color: color)]))
             case .garchVol:
                 r.panes.append(ChartPane(title: cfg.label + " %", titleColor: color,
                                          lines: [ChartSeries(values: TA.garchVol(close, alpha: Double(cfg.p1) / 100, beta: Double(cfg.p2) / 100,
-                                                                                 annualize: TA.barsPerYear(interval)), color: color)]))
+                                                                                 annualize: TA.barsPerYear(interval, candles)), color: color)]))
             case .atr:
                 r.panes.append(ChartPane(title: cfg.label, titleColor: color,
                                          lines: [ChartSeries(values: TA.atr(candles, cfg.p1), color: color)]))

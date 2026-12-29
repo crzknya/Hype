@@ -490,12 +490,77 @@ struct PublicTrade: Identifiable, Hashable {
     var maker: String? { isBuy ? seller : buyer }
 }
 
-enum CandleInterval: String, CaseIterable, Identifiable, Codable {
-    case s1 = "1s", m1 = "1m", m3 = "3m", m5 = "5m", m15 = "15m", m30 = "30m", h1 = "1h", h2 = "2h", h4 = "4h", h8 = "8h", h12 = "12h", d1 = "1d", d3 = "3d", w1 = "1w", M1 = "1M"
+enum CandleInterval: RawRepresentable, Hashable, Identifiable {
+    case s1, m1, m3, m5, m15, m30, h1, h2, h4, h8, h12, d1, d3, w1, M1
+    /// A candle per number of trades / per traded USD, whatever time that takes.
+    case ticks(Int), volume(Int)
+
+    static let timed: [CandleInterval] = [.s1, .m1, .m3, .m5, .m15, .m30, .h1, .h2, .h4, .h8, .h12, .d1, .d3, .w1, .M1]
+    static let tickPresets: [CandleInterval] = [.ticks(5), .ticks(10), .ticks(50), .ticks(100)]
+    static let volumePresets: [CandleInterval] = [.volume(1_000), .volume(10_000), .volume(100_000), .volume(1_000_000)]
+    static let tickSizes = 2...100_000
+    static let volumeSizes = 100...1_000_000_000
+
+    /// "15m" (as the exchange names it), "50t", "10000v".
+    var rawValue: String {
+        switch self {
+        case .s1: return "1s"
+        case .m1: return "1m"
+        case .m3: return "3m"
+        case .m5: return "5m"
+        case .m15: return "15m"
+        case .m30: return "30m"
+        case .h1: return "1h"
+        case .h2: return "2h"
+        case .h4: return "4h"
+        case .h8: return "8h"
+        case .h12: return "12h"
+        case .d1: return "1d"
+        case .d3: return "3d"
+        case .w1: return "1w"
+        case .M1: return "1M"
+        case .ticks(let n): return "\(n)t"
+        case .volume(let usd): return "\(usd)v"
+        }
+    }
+
+    init?(rawValue: String) {
+        if let iv = Self.timed.first(where: { $0.rawValue == rawValue }) { self = iv; return }
+        guard let n = Int(rawValue.dropLast()) else { return nil }
+        if rawValue.hasSuffix("t"), Self.tickSizes.contains(n) { self = .ticks(n) }
+        else if rawValue.hasSuffix("v"), Self.volumeSizes.contains(n) { self = .volume(n) }
+        else { return nil }
+    }
+
     var id: String { rawValue }
+
+    var title: String {
+        if case .volume(let usd) = self { return Fmt.axisUsd(Double(usd)) }
+        return rawValue
+    }
+
+    /// Candles by trades or volume: they have no fixed length.
+    var tradeSize: TradeBars.Size? {
+        switch self {
+        case .ticks(let n): return .ticks(n)
+        case .volume(let usd): return .volume(Double(usd))
+        default: return nil
+        }
+    }
+
+    /// Place in the lists: by length, then ticks, then volume.
+    var order: Double {
+        switch self {
+        case .ticks(let n): return 1e8 + Double(n)
+        case .volume(let usd): return 1e10 + Double(usd)
+        default: return seconds
+        }
+    }
+
+    /// Length of a candle; nominal for candles by trades or volume.
     var seconds: Double {
         switch self {
-        case .s1: return 1
+        case .s1, .ticks, .volume: return 1
         case .m1: return 60
         case .m3: return 180
         case .m5: return 300
@@ -522,8 +587,8 @@ enum CandleInterval: String, CaseIterable, Identifiable, Codable {
     /// Interval fetched and streamed from the exchange.
     var source: CandleInterval { isAggregated ? .d1 : isLocal ? .m1 : self }
 
-    /// Built here from the live trades: the exchange has no candles below a minute, so there is no history either.
-    var isLocal: Bool { self == .s1 }
+    /// Built here from the live trades: the exchange has no such candles, so there is no history either.
+    var isLocal: Bool { self == .s1 || tradeSize != nil }
 
     private static let utcCalendar: Calendar = {
         var c = Calendar(identifier: .gregorian)

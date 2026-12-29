@@ -12,6 +12,7 @@ struct PriceChartView: View {
                         layers: model.chartLayers(),
                         decimals: nil, showVolume: model.showVolume,
                         logScale: model.logScale, intervalSeconds: model.interval.seconds,
+                        evenTime: model.interval.tradeSize == nil, progress: model.localBarProgress,
                         closeTime: { [iv = model.interval] t in iv.closeTime(openSeconds: t) },
                         onNeedHistory: { Task { await model.loadOlderCandles() } },
                         initialSpacing: model.chartSpacing,
@@ -26,8 +27,8 @@ struct PriceChartView: View {
                         showLastPriceLine: model.chartLineSettings.lastPrice)
                 .id("\(market.id)-\(model.interval.rawValue)")
             if model.candlesLoading && model.candles.isEmpty { ProgressView() }
-            if model.interval.isLocal && model.candles.count < 30 {
-                Text(L("1s candles are built from live trades, so the chart starts from now and grows while the app is open."))
+            if model.interval.isLocal && model.candles.count < 8 {
+                Text(L("These candles are built from live trades, so the chart starts from now and grows while the app is open."))
                     .font(.caption).foregroundStyle(Color.hlMuted)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 60)
@@ -77,7 +78,7 @@ struct ChartToolbar: View {
         var list = model.visibleIntervals
         if !list.contains(model.interval) {
             list.append(model.interval)
-            list.sort { $0.seconds < $1.seconds }
+            list.sort { $0.order < $1.order }
         }
         return list
     }
@@ -88,7 +89,7 @@ struct ChartToolbar: View {
             HStack(spacing: 2) {
                 ForEach(shownIntervals) { iv in
                     Button { model.interval = iv } label: {
-                        Text(iv.rawValue)
+                        Text(iv.title)
                             .font(.system(size: 12, weight: .semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
@@ -132,7 +133,7 @@ struct ChartToolbar: View {
         }
         .sheet(isPresented: $showTimeframes) {
             TimeframeSheet()
-                .presentationDetents([.height(430), .large])
+                .presentationDetents([.height(620), .large])
                 .presentationDragIndicator(.visible)
         }
     }
@@ -144,39 +145,112 @@ struct TimeframeSheet: View {
     @Environment(\.dismiss) private var dismiss
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(L("Timeframe")).font(.headline)
-            LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(CandleInterval.allCases) { iv in
-                    chip(iv.rawValue, selected: model.interval == iv, check: false) {
-                        model.interval = iv
-                        dismiss()
-                    }
-                }
-            }
+    private enum SizeKind { case ticks, volume }
+    @State private var adding: SizeKind?
+    @State private var sizeText = ""
 
-            HStack {
-                Text(L("Show in toolbar")).font(.headline)
-                Spacer()
-                Button(L("Default")) { model.visibleIntervals = CandleInterval.quick }
-                    .font(.caption.bold())
-            }
-            LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(CandleInterval.allCases) { iv in
-                    chip(iv.rawValue, selected: model.visibleIntervals.contains(iv), check: true) {
-                        model.toggleIntervalVisibility(iv)
-                        Haptics.tap(enabled: model.haptics)
+    private var tickIntervals: [CandleInterval] { withCustom(CandleInterval.tickPresets) }
+    private var volumeIntervals: [CandleInterval] { withCustom(CandleInterval.volumePresets) }
+
+    /// Presets and the user's own sizes of the same kind.
+    private func withCustom(_ presets: [CandleInterval]) -> [CandleInterval] {
+        let own = model.customIntervals.filter { iv in
+            if case .ticks = iv, case .ticks = presets[0] { return true }
+            if case .volume = iv, case .volume = presets[0] { return true }
+            return false
+        }
+        return (presets + own.filter { !presets.contains($0) }).sorted { $0.order < $1.order }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(L("Timeframe")).font(.headline)
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(CandleInterval.timed) { choice($0) }
+                }
+
+                section(L("Ticks"), L("A candle closes after this many trades."), tickIntervals, .ticks)
+                section(L("Volume, $"), L("A candle closes after this much is traded, in dollars."), volumeIntervals, .volume)
+                if let paceText { Text(paceText).font(.caption).foregroundStyle(Color.hlMuted) }
+
+                HStack {
+                    Text(L("Show in toolbar")).font(.headline)
+                    Spacer()
+                    Button(L("Default")) { model.visibleIntervals = CandleInterval.quick }
+                        .font(.caption.bold())
+                }
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(CandleInterval.timed + tickIntervals + volumeIntervals) { iv in
+                        chip(iv.title, selected: model.visibleIntervals.contains(iv), check: true) {
+                            model.toggleIntervalVisibility(iv)
+                            Haptics.tap(enabled: model.haptics)
+                        }
                     }
                 }
+                Text(L("Tap to add or remove timeframes from the toolbar. At least one stays."))
+                    .font(.caption).foregroundStyle(Color.hlMuted)
             }
-            Text(L("Tap to add or remove timeframes from the toolbar. At least one stays."))
-                .font(.caption).foregroundStyle(Color.hlMuted)
-            Spacer(minLength: 0)
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.hlBg.ignoresSafeArea())
+        .alert(adding == .volume ? L("Candle size in dollars") : L("Trades per candle"),
+               isPresented: Binding(get: { adding != nil }, set: { if !$0 { adding = nil } }), presenting: adding) { kind in
+            TextField(kind == .volume ? "5000" : "20", text: $sizeText).keyboardType(.numberPad)
+            Button(L("Add")) { add(kind) }
+            Button(L("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(paceText ?? L("A smaller size gives candles more often."))
+        }
+    }
+
+    /// How busy the market is now, to pick a size that doesn't take forever.
+    private var paceText: String? {
+        model.tradePace().map {
+            L("{0} now: about {1} trades and {2} per minute.", model.displayName(model.selectedCoin),
+              Fmt.num($0.trades, $0.trades < 10 ? 1 : 0), Fmt.compactUsd($0.usd))
+        }
+    }
+
+    private func section(_ title: String, _ note: String, _ list: [CandleInterval], _ kind: SizeKind) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(note).font(.caption).foregroundStyle(Color.hlMuted)
+            }
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(list) { iv in
+                    if model.customIntervals.contains(iv) {
+                        choice(iv).contextMenu {
+                            Button(L("Delete"), systemImage: "trash", role: .destructive) { model.removeCustomInterval(iv) }
+                        }
+                    } else {
+                        choice(iv)
+                    }
+                }
+                chip("+", selected: false, check: false) { sizeText = ""; adding = kind }
+                    .accessibilityLabel(L("Your own size"))
+            }
+        }
+    }
+
+    private func choice(_ iv: CandleInterval) -> some View {
+        chip(iv.title, selected: model.interval == iv, check: false) {
+            model.interval = iv
+            dismiss()
+        }
+    }
+
+    private func add(_ kind: SizeKind) {
+        guard let n = Int(sizeText.filter(\.isNumber)), n > 0 else { return }
+        func clamp(_ r: ClosedRange<Int>) -> Int { min(max(n, r.lowerBound), r.upperBound) }
+        model.addCustomInterval(kind == .ticks ? .ticks(clamp(CandleInterval.tickSizes)) : .volume(clamp(CandleInterval.volumeSizes)))
+        // The alert closes first; the sheet cannot close under it.
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            dismiss()
+        }
     }
 
     private func chip(_ title: String, selected: Bool, check: Bool, action: @escaping () -> Void) -> some View {
@@ -187,7 +261,9 @@ struct TimeframeSheet: View {
                         .font(.system(size: 9, weight: .bold))
                 }
                 Text(title).font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.6)
             }
+            .padding(.horizontal, 4)
             .frame(maxWidth: .infinity)
             .frame(height: 38)
             .foregroundStyle(selected ? Color.hlAccent : Color.hlMuted)
