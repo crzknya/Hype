@@ -175,14 +175,14 @@ struct EquityChartScreen: View {
             }
             .onChange(of: range) { selection = nil }
             .onChange(of: graph) { selection = nil }
-            .onAppear { OrientationLock.allow(.allButUpsideDown) }
-            .onDisappear { OrientationLock.allow(.portrait, rotateTo: .portrait) }
+            .onAppear { OrientationLock.chartOpened() }
+            .onDisappear { OrientationLock.chartClosed() }
             .task(id: range) { _ = await model.loadLongHistory(since: model.rangeStart(range.rawValue)) }
         }
     }
 
     private func close() {
-        OrientationLock.allow(.portrait, rotateTo: .portrait)
+        OrientationLock.chartClosed()
         dismiss()
     }
 

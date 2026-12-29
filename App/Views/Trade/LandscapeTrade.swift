@@ -1,0 +1,320 @@
+import SwiftUI
+
+/// Trade screen turned sideways: chart with the account tables under it, order book, order form.
+/// The book, the form and the tables can be hidden, which gives their space to the chart.
+struct LandscapeTrade: View {
+    static let formKey = "landscapeForm"
+
+    @Environment(AppModel.self) private var model
+    let market: Market
+    let bar: OrderBarState
+    let onPickMarket: () -> Void
+    let onFullScreen: () -> Void
+    let onIndicators: () -> Void
+    let onDepth: (Int) -> Void
+
+    @AppStorage("landscapeBook") private var showBook = true
+    @AppStorage(LandscapeTrade.formKey) private var showForm = true
+    @AppStorage("landscapeTables") private var showTables = true
+    @AppStorage("landscapeTablesHeight") private var tablesHeight = 112.0
+    @State private var table: Table = .positions
+    @State private var dragStart: Double?
+    @State private var chartColumnHeight: CGFloat = 0
+    @State private var trailingInset: CGFloat = 0
+    @State private var cutoutOnLeft = false
+
+    enum Table: Hashable { case positions, orders, fills, funding }
+
+    /// Distance from the screen's edges that clears its rounded corners.
+    private let edge: CGFloat = 14
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(spacing: 4) {
+                LandscapeHeader(market: market, showBook: $showBook, showForm: $showForm, onPickMarket: onPickMarket)
+                HStack(alignment: .top, spacing: 8) {
+                    chartColumn
+                    if showBook {
+                        LandscapeBook(market: market, onDepth: onDepth)
+                            .frame(width: 150)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+                }
+            }
+            .padding(.top, edge)
+            .padding(.bottom, edge)
+            // Only the order form moves for the keyboard; the chart stays where it is.
+            .ignoresSafeArea(.keyboard)
+            if showForm {
+                orderColumn
+                    .frame(width: 240)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        // The system keeps the same inset on both sides. The side without the cut-out only has round corners.
+        .padding(.trailing, cutoutOnLeft ? min(trailingInset, 24) : trailingInset)
+        .padding(.trailing, trailingInset > 0 ? 0 : 10)
+        .ignoresSafeArea(.container, edges: [.top, .bottom, .trailing])
+        .background {
+            Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { trailingInset = $0 }
+        }
+        .persistentSystemOverlays(.hidden)
+        .onAppear { UIDevice.current.beginGeneratingDeviceOrientationNotifications() }
+        .onDisappear { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
+        .task { await followCutout() }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            Task { await followCutout() }
+        }
+    }
+
+    /// The interface turns a moment after the phone does.
+    private func followCutout() async {
+        for delay in [0, 300, 900] {
+            try? await Task.sleep(for: .milliseconds(delay))
+            let left = OrientationLock.cutoutOnLeft
+            if left != cutoutOnLeft { withAnimation(.easeOut(duration: 0.2)) { cutoutOnLeft = left } }
+        }
+    }
+
+    // MARK: Chart and tables
+
+    private var chartColumn: some View {
+        VStack(spacing: 4) {
+            ChartToolbar(onFullScreen: onFullScreen, onIndicators: onIndicators)
+                .padding(.horizontal, -10)
+            PriceChartView(market: market)
+                .frame(maxHeight: .infinity)
+            tables
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chartColumnHeight = $0 }
+    }
+
+    /// Height of the open table: at least a row, and the chart keeps at least half of the column.
+    private var shownTablesHeight: CGFloat {
+        min(max(48, tablesHeight), max(48, chartColumnHeight * 0.5 - 44))
+    }
+
+    private var tables: some View {
+        VStack(spacing: 4) {
+            if showTables { handle }
+            HStack(spacing: 8) {
+                UnderlineTabs(items: [
+                    .init(id: Table.positions, title: L("Positions"), count: model.positions.count),
+                    .init(id: Table.orders, title: L("Orders"), count: model.openOrders.count),
+                    .init(id: Table.fills, title: L("Fills")),
+                    .init(id: Table.funding, title: L("Funding")),
+                ], selection: Binding(get: { table }, set: { t in
+                    table = t
+                    if !showTables { showTables = true }
+                }), spacing: 12)
+                if !model.positions.isEmpty {
+                    Text(Fmt.signedUsd(model.unrealizedPnl))
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Color.pnl(model.unrealizedPnl))
+                        .lineLimit(1).fixedSize()
+                        .accessibilityLabel(L("Unrealized PnL") + " " + Fmt.signedUsd(model.unrealizedPnl))
+                }
+                Button { withAnimation(.easeOut(duration: 0.2)) { showTables.toggle() } } label: {
+                    Image(systemName: showTables ? "chevron.down" : "chevron.up")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.hlMuted)
+                        .frame(width: 34, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(showTables ? L("Hide the tables") : L("Show the tables"))
+            }
+            if showTables {
+                ScrollView {
+                    Group {
+                        switch table {
+                        case .positions: AccountPanel(coin: market.id, fixedTab: 0, compact: true)
+                        case .orders: AccountPanel(coin: market.id, fixedTab: 1, compact: true)
+                        case .fills: AccountPanel(coin: market.id, fixedTab: 2, compact: true)
+                        case .funding: TradeFundingPanel(coin: market.id)
+                        }
+                    }
+                    .padding(.vertical, 1)
+                }
+                .scrollIndicators(.hidden)
+                .frame(height: shownTablesHeight)
+            }
+        }
+    }
+
+    /// Drag to share the height between the chart and the tables (persisted).
+    private var handle: some View {
+        ZStack {
+            Color.clear.frame(height: 10)
+            Capsule().fill(Color.hlMuted.opacity(0.28)).frame(width: 36, height: 4)
+        }
+        .frame(maxWidth: .infinity)
+        // Easier to hit than it looks.
+        .contentShape(Rectangle().inset(by: -6))
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { v in
+                    let start = dragStart ?? Double(shownTablesHeight)
+                    dragStart = start
+                    tablesHeight = min(max(48, start - v.translation.height), max(48, Double(chartColumnHeight) * 0.5 - 44))
+                }
+                .onEnded { _ in
+                    dragStart = nil
+                    Haptics.tap(enabled: model.haptics)
+                }
+        )
+        .accessibilityLabel(L("Resize chart"))
+    }
+
+    // MARK: Order form
+
+    private var orderColumn: some View {
+        ScrollView {
+            OrderFormView(market: market, bar: bar, dense: true)
+                .padding(.top, edge)
+                .padding(.bottom, 6)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            OrderActionBar(bar: bar, inColumn: true)
+                .padding(.bottom, edge)
+                .background(Color.hlBg.opacity(0.96))
+        }
+    }
+}
+
+/// Market, price and its main figures in one row, with the switches for the book and the order form.
+private struct LandscapeHeader: View {
+    @Environment(AppModel.self) private var model
+    let market: Market
+    @Binding var showBook: Bool
+    @Binding var showForm: Bool
+    let onPickMarket: () -> Void
+
+    var body: some View {
+        let px = model.lastPrice(market.id)
+        let change = market.prevDayPx > 0 && px > 0 ? px / market.prevDayPx - 1 : market.change24h
+        let favorite = model.favorites.contains(market.id)
+        HStack(spacing: 10) {
+            Button { model.toggleFavorite(market.id) } label: {
+                Image(systemName: favorite ? "star.fill" : "star")
+                    .font(.system(size: 14))
+                    .foregroundStyle(favorite ? Color.hlYellow : Color.hlMuted)
+                    .frame(width: 26, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("Favorites"))
+            Button(action: onPickMarket) {
+                HStack(spacing: 4) {
+                    Text(market.name).font(.system(size: 16, weight: .bold))
+                    if market.isSpot { Badge(text: "SPOT", color: Color.hlOrange) } else { Badge(text: "\(market.maxLeverage)x") }
+                    if market.isHip3 { Badge(text: market.dex, color: Color.hlOrange) }
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.hlMuted)
+                }
+                .frame(height: 32)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(Fmt.price(px)).font(.system(size: 18, weight: .bold, design: .monospaced))
+                    .contentTransition(.numericText())
+                Text(Fmt.pct(change)).font(.system(size: 12, weight: .medium, design: .monospaced))
+            }
+            .foregroundStyle(Color.pnl(change))
+            .lineLimit(1)
+            .fixedSize()
+            ConnectionDot(connected: model.wsConnected)
+            ScrollView(.horizontal) {
+                HStack(spacing: 14) {
+                    if !market.isSpot {
+                        TimelineView(.periodic(from: .now, by: 1)) { t in
+                            figure(L("Funding"), "\(Fmt.pct(market.funding, 4)) · \(countdown(t.date))", color: Color.pnl(market.funding))
+                        }
+                    }
+                    if let s = model.topSpread, let mid = model.topMid, mid > 0 {
+                        figure(L("Spread"), Fmt.pct(s / mid, 3, signed: false))
+                    }
+                    if !market.isSpot { figure(L("Open interest"), Fmt.compactUsd(market.openInterestUsd)) }
+                    figure(L("24h volume"), Fmt.compactUsd(market.dayNtlVlm))
+                    if !market.isSpot {
+                        figure("Mark", Fmt.price(market.markPx))
+                        figure("Oracle", Fmt.price(market.oraclePx))
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            HStack(spacing: 4) {
+                panelSwitch("list.bullet.rectangle", L("Order book"), $showBook)
+                panelSwitch("sidebar.right", L("Order form"), $showForm)
+            }
+        }
+        .frame(height: 32)
+    }
+
+    private func figure(_ title: String, _ value: String, color: Color = .primary) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.system(size: 9)).foregroundStyle(Color.hlMuted)
+            Text(value).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(color)
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    /// Funding is hourly: minutes and seconds to the next full hour.
+    private func countdown(_ now: Date) -> String {
+        let s = 3600 - Int(now.timeIntervalSince1970) % 3600
+        return String(format: "%02d:%02d", s / 60 % 60, s % 60)
+    }
+
+    private func panelSwitch(_ icon: String, _ title: String, _ on: Binding<Bool>) -> some View {
+        Button { withAnimation(.easeOut(duration: 0.2)) { on.wrappedValue.toggle() } } label: {
+            Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(on.wrappedValue ? Color.hlAccent : Color.hlMuted)
+                .frame(width: 32, height: 28)
+                .background(on.wrappedValue ? Color.hlAccent.opacity(0.16) : Color.hlCard2, in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
+    }
+}
+
+/// Order book or trades in a narrow column, with as many rows as its height holds.
+private struct LandscapeBook: View {
+    let market: Market
+    let onDepth: (Int) -> Void
+    @State private var tab = 0
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 2) {
+                UnderlineTabs(items: [.init(id: 0, title: L("Book")), .init(id: 1, title: L("Trades"))],
+                              selection: $tab, spacing: 12)
+                Button { onDepth(tab) } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 11))
+                        .frame(width: 24, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.hlMuted)
+                .accessibilityLabel(L("Full screen"))
+            }
+            if tab == 0 {
+                // 18 points a row on each side; the tabs, the header and the middle row take about 78.
+                OrderBookPanel(market: market, rows: min(20, max(3, Int((height - 78) / 36))))
+            } else {
+                HStack { TradeFilterMenu(); Spacer() }
+                TradesPanel(market: market, limit: max(4, Int((height - 72) / 17)))
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .clipped()
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+    }
+}

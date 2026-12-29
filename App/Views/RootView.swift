@@ -2,30 +2,24 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @State private var insets = EdgeInsets()
 
     var body: some View {
-        @Bindable var model = model
+        let landscape = model.tradeLayout == .landscape
         ZStack(alignment: .top) {
-            // Tapping the open Trade tab again toggles Chart ⇄ Order (the binding is set on every tap).
-            TabView(selection: Binding(get: { model.tab }, set: { new in
-                if new == model.tab && new == .trade { model.tradeTabReselected += 1 }
-                model.tab = new
-            })) {
-                MarketsView()
-                    .tabItem { Label(L("Markets"), systemImage: "chart.bar.xaxis") }
-                    .tag(AppTab.markets)
-                TradeView()
-                    .tabItem { Label(L("Trade"), systemImage: "arrow.left.arrow.right") }
-                    .tag(AppTab.trade)
-                PortfolioView()
-                    .tabItem { Label(L("Portfolio"), systemImage: "briefcase") }
-                    .tag(AppTab.portfolio)
-                ToolsView()
-                    .tabItem { Label(L("Tools"), systemImage: "wrench.and.screwdriver") }
-                    .tag(AppTab.tools)
-                SettingsView()
-                    .tabItem { Label(L("Settings"), systemImage: "gearshape") }
-                    .tag(AppTab.settings)
+            Group {
+                if landscape {
+                    // The tab bar would take a fifth of the height: a rail beside the camera cut-out instead.
+                    HStack(spacing: 0) {
+                        LandscapeRail(selection: tabSelection)
+                            .frame(width: max(insets.leading, 52))
+                            .ignoresSafeArea(.keyboard)
+                        tabs(barHidden: true)
+                    }
+                    .ignoresSafeArea(.container, edges: .leading)
+                } else {
+                    tabs(barHidden: false)
+                }
             }
             .tint(.hlAccent)
             .id("\(model.language.rawValue)-\(model.theme.rawValue)")
@@ -43,9 +37,105 @@ struct RootView: View {
                 LockView().zIndex(20)
             }
         }
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
         .themedBackground()
+        .onChange(of: landscape, initial: true) { old, on in
+            // At launch only landscape needs a turn: the app starts in portrait.
+            if on || old != on { OrientationLock.setLandscape(on) }
+        }
         // Toasts are drawn in a window above sheets (see ToastWindow).
         .onAppear { ToastWindow.install(model) }
+    }
+
+    /// Tapping the open Trade tab again toggles Chart ⇄ Order (the binding is set on every tap).
+    private var tabSelection: Binding<AppTab> {
+        Binding(get: { model.tab }, set: { new in
+            if new == model.tab && new == .trade { model.tradeTabReselected += 1 }
+            model.tab = new
+        })
+    }
+
+    private func tabs(barHidden: Bool) -> some View {
+        let bar: Visibility = barHidden ? .hidden : .automatic
+        return TabView(selection: tabSelection) {
+            MarketsView()
+                .toolbar(bar, for: .tabBar)
+                .tabItem { Label(AppTab.markets.title, systemImage: AppTab.markets.icon) }
+                .tag(AppTab.markets)
+            TradeView()
+                .toolbar(bar, for: .tabBar)
+                .tabItem { Label(AppTab.trade.title, systemImage: AppTab.trade.icon) }
+                .tag(AppTab.trade)
+            PortfolioView()
+                .toolbar(bar, for: .tabBar)
+                .tabItem { Label(AppTab.portfolio.title, systemImage: AppTab.portfolio.icon) }
+                .tag(AppTab.portfolio)
+            ToolsView()
+                .toolbar(bar, for: .tabBar)
+                .tabItem { Label(AppTab.tools.title, systemImage: AppTab.tools.icon) }
+                .tag(AppTab.tools)
+            SettingsView()
+                .toolbar(bar, for: .tabBar)
+                .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.icon) }
+                .tag(AppTab.settings)
+        }
+    }
+}
+
+extension AppTab {
+    var title: String {
+        switch self {
+        case .markets: return L("Markets")
+        case .trade: return L("Trade")
+        case .portfolio: return L("Portfolio")
+        case .tools: return L("Tools")
+        case .settings: return L("Settings")
+        }
+    }
+    var icon: String {
+        switch self {
+        case .markets: return "chart.bar.xaxis"
+        case .trade: return "arrow.left.arrow.right"
+        case .portfolio: return "briefcase"
+        case .tools: return "wrench.and.screwdriver"
+        case .settings: return "gearshape"
+        }
+    }
+}
+
+/// The app's tabs in landscape: a column in the side inset, split around the camera cut-out in its middle.
+struct LandscapeRail: View {
+    @Binding var selection: AppTab
+
+    var body: some View {
+        VStack(spacing: 0) {
+            item(.markets)
+            item(.trade)
+            item(.portfolio)
+            Spacer(minLength: 0)
+            item(.tools)
+            item(.settings)
+        }
+        .padding(.vertical, 14)
+        .frame(maxHeight: .infinity)
+        .ignoresSafeArea(.container, edges: .vertical)
+    }
+
+    private func item(_ tab: AppTab) -> some View {
+        let on = selection == tab
+        return Button { selection = tab } label: {
+            Image(systemName: tab.icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(on ? Color.hlAccent : Color.hlMuted)
+                .frame(width: 40, height: 34)
+                .background(on ? Color.hlAccent.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                // Three of them fit above the cut-out.
+                .frame(maxWidth: .infinity).frame(height: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

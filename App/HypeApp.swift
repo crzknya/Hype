@@ -39,7 +39,7 @@ struct HypeApp: App {
     }
 }
 
-/// The app is portrait; the full-screen chart unlocks landscape while it is open.
+/// The app is portrait (the full-screen charts unlock landscape while open) or, with the landscape layout, landscape.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         OrientationLock.mask
@@ -48,7 +48,32 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
 @MainActor
 enum OrientationLock {
-    static var mask: UIInterfaceOrientationMask = .portrait
+    /// Orientation of the app's own screens, from the trade screen layout. Read from the settings directly:
+    /// the system asks for it before the model exists.
+    private(set) static var base: UIInterfaceOrientationMask =
+        UserDefaults.standard.string(forKey: "tradeLayout") == TradeLayout.landscape.rawValue ? .landscape : .portrait
+    static var mask: UIInterfaceOrientationMask = base
+
+    static func setLandscape(_ on: Bool) {
+        base = on ? .landscape : .portrait
+        allow(base, rotateTo: base)
+    }
+
+    /// A full-screen chart follows the phone; in the landscape layout everything stays landscape.
+    static func chartOpened() {
+        if base == .portrait { allow(.allButUpsideDown) }
+    }
+
+    static func chartClosed() {
+        if base == .portrait { allow(.portrait, rotateTo: .portrait) }
+    }
+
+    /// The camera cut-out is on the left side of the screen (home indicator side on the right).
+    static var cutoutOnLeft: Bool {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        return scene?.effectiveGeometry.interfaceOrientation == .landscapeRight
+    }
 
     /// Allows the given orientations; `rotateTo` also turns the screen (e.g. back to portrait on close).
     static func allow(_ m: UIInterfaceOrientationMask, rotateTo: UIInterfaceOrientationMask? = nil) {

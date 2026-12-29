@@ -2,13 +2,14 @@ import SwiftUI
 
 /// Trade screen layouts, selectable in Settings.
 enum TradeLayout: String, CaseIterable, Identifiable, Codable {
-    case sheet, tabs, classic
+    case sheet, tabs, classic, landscape
     var id: String { rawValue }
     var title: String {
         switch self {
         case .sheet: return L("Order sheet")
         case .tabs: return L("Two tabs")
         case .classic: return L("Classic")
+        case .landscape: return L("Landscape")
         }
     }
     var help: String {
@@ -16,6 +17,7 @@ enum TradeLayout: String, CaseIterable, Identifiable, Codable {
         case .sheet: return L("Chart, order book and positions full width; Long/Short open the order form in a sheet.")
         case .tabs: return L("Separate Chart and Order tabs at the top of the trade screen.")
         case .classic: return L("Order form and order book side by side under a collapsible chart.")
+        case .landscape: return L("The whole app turned sideways: chart, positions, order book and order form on one screen, tabs in a column on the left.")
         }
     }
 }
@@ -39,29 +41,16 @@ struct TradeView: View {
     @State private var pageSide: Bool?        // side requested when switching to the order tab
     @State private var orderSheet: OrderSheetRequest?
     @State private var lastSide = true
+    @AppStorage(LandscapeTrade.formKey) private var landscapeForm = true
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 10) {
-                    if let m = model.selectedMarket {
-                        TradeHeader(market: m)
-                        switch model.tradeLayout {
-                        case .sheet: sheetLayout(m)
-                        case .tabs: tabsLayout(m)
-                        case .classic: classicLayout(m)
-                        }
-                    } else {
-                        ProgressView().padding(.top, 80)
-                    }
-                }
-                .padding(.bottom, 20)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom) {
-                if let m = model.selectedMarket { bottomBar(m) }
+            Group {
+                if model.tradeLayout == .landscape { landscapePage } else { portraitPage }
             }
             .themedBackground()
+            // The landscape page has its own header row; the height belongs to the chart.
+            .toolbar(model.tradeLayout == .landscape ? .hidden : .automatic, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -100,6 +89,7 @@ struct TradeView: View {
                 case .tabs: withAnimation { page = page == 0 ? 1 : 0 }
                 case .sheet: orderSheet = orderSheet == nil ? OrderSheetRequest(isBuy: lastSide) : nil
                 case .classic: break
+                case .landscape: withAnimation(.easeOut(duration: 0.2)) { landscapeForm.toggle() }
                 }
             }
             .sheet(item: $orderSheet) { req in
@@ -119,12 +109,48 @@ struct TradeView: View {
                 case .sheet: if orderSheet == nil { orderSheet = OrderSheetRequest(isBuy: lastSide) }
                 case .tabs: if page == 0 { withAnimation { page = 1 } }
                 case .classic: break
+                case .landscape: if !landscapeForm { withAnimation(.easeOut(duration: 0.2)) { landscapeForm = true } }
                 }
             }
         }
     }
 
     // MARK: Layouts
+
+    private var portraitPage: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                if let m = model.selectedMarket {
+                    TradeHeader(market: m)
+                    switch model.tradeLayout {
+                    case .sheet: sheetLayout(m)
+                    case .tabs: tabsLayout(m)
+                    case .classic, .landscape: classicLayout(m)
+                    }
+                } else {
+                    ProgressView().padding(.top, 80)
+                }
+            }
+            .padding(.bottom, 20)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            if let m = model.selectedMarket { bottomBar(m) }
+        }
+    }
+
+    @ViewBuilder
+    private var landscapePage: some View {
+        if let m = model.selectedMarket {
+            LandscapeTrade(market: m, bar: orderBar,
+                           onPickMarket: { showPicker = true },
+                           onFullScreen: { chartFullScreen = true },
+                           onIndicators: { showIndicators = true },
+                           onDepth: { tab in depthTab = tab; depthFullScreen = true })
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
 
     @ViewBuilder
     private func sheetLayout(_ m: Market) -> some View {
@@ -171,7 +197,7 @@ struct TradeView: View {
             if page == 1 {
                 OrderActionBar(bar: orderBar)
             }
-        case .classic:
+        case .classic, .landscape:
             OrderActionBar(bar: orderBar)
         }
     }
@@ -372,6 +398,8 @@ final class OrderBarState {
 /// above it with a Done button beside it (instead of the system's floating Done, which covered it).
 struct OrderActionBar: View {
     let bar: OrderBarState
+    /// Under the order form's column in landscape instead of across the screen.
+    var inColumn = false
 
     var body: some View {
         VStack(spacing: 4) {
@@ -384,9 +412,9 @@ struct OrderActionBar: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
+        .padding(.horizontal, inColumn ? 0 : 12)
+        .padding(.top, inColumn ? 6 : 8)
+        .padding(.bottom, inColumn ? 0 : 6)
         // Solid enough that content scrolling under it doesn't look cut in half.
         .background(Color.hlBg.opacity(0.96))
         .overlay(alignment: .top) { Rectangle().fill(Color.hlMuted.opacity(0.2)).frame(height: 0.5) }

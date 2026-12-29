@@ -33,6 +33,7 @@ private struct ToastLayer: View {
         VStack {
             if let t = model.toast {
                 ToastView(toast: t)
+                    .frame(maxWidth: 480)
                     .padding(.horizontal, 12)
                     .padding(.top, 4)
                     .transition(.move(edge: .top).combined(with: .opacity))

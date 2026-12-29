@@ -44,22 +44,44 @@ struct PortfolioView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 12) {
-                    if model.account == nil {
-                        EmptyState(text: L("No account connected.\nAdd an API wallet or a watch address in Settings."), icon: "person.crop.circle.badge.plus")
-                        Button { model.tab = .settings } label: { Text(L("Open Settings")).foregroundStyle(Color.hlOnAccent) }
-                            .buttonStyle(.borderedProminent).tint(.hlAccent)
-                    } else {
-                        summaryCard
-                        chartCard
-                        performanceCard
-                        actions
-                        tabs
-                        content
+            Group {
+                if model.tradeLayout == .landscape && model.account != nil {
+                    // Side by side: the account on the left, its tables on the right.
+                    HStack(alignment: .top, spacing: 0) {
+                        ScrollView {
+                            VStack(spacing: 12) {
+                                summaryCard
+                                actions
+                                chartCard
+                                performanceCard
+                            }
+                            .padding(12)
+                        }
+                        ScrollView {
+                            VStack(spacing: 12) {
+                                tabs
+                                content
+                            }
+                            .padding(12)
+                        }
+                    }
+                } else {
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            if model.account == nil {
+                                noAccount
+                            } else {
+                                summaryCard
+                                chartCard
+                                performanceCard
+                                actions
+                                tabs
+                                content
+                            }
+                        }
+                        .padding(12)
                     }
                 }
-                .padding(12)
             }
             .themedBackground()
             .refreshable {
@@ -77,6 +99,13 @@ struct PortfolioView: View {
             .sheet(isPresented: $showEvm) { EvmCoreSheet() }
             .confirmDialog($pending)
         }
+    }
+
+    @ViewBuilder
+    private var noAccount: some View {
+        EmptyState(text: L("No account connected.\nAdd an API wallet or a watch address in Settings."), icon: "person.crop.circle.badge.plus")
+        Button { model.tab = .settings } label: { Text(L("Open Settings")).foregroundStyle(Color.hlOnAccent) }
+            .buttonStyle(.borderedProminent).tint(.hlAccent)
     }
 
     // MARK: Summary

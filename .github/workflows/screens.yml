@@ -1,0 +1,58 @@
+name: Screens
+
+# Screenshots of the app on an iPhone Air simulator. Runs only for commits with [screens] in the message.
+on:
+  push:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  screens:
+    if: contains(github.event.head_commit.message, '[screens]')
+    runs-on: ${{ github.run_attempt > 1 && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simulator
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E "^--|iPhone Air"
+          (xcrun simctl boot "iPhone Air" || true) &
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Hype.xcodeproj -scheme Screens -sdk iphonesimulator \
+            -destination 'platform=iOS Simulator,name=iPhone Air' -derivedDataPath build \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- \
+            > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; tail -5 build.log; exit 1; }
+      - name: Take screenshots
+        run: |
+          xcodebuild test-without-building -project Hype.xcodeproj -scheme Screens -sdk iphonesimulator \
+            -destination 'platform=iOS Simulator,name=iPhone Air' -derivedDataPath build \
+            2>&1 | grep -E "error:|Test Case|TEST|Not on screen" || true
+          ls -l /tmp/screens
+          mkdir small
+          for f in /tmp/screens/*.png; do
+            sips -Z 1300 -s format jpeg -s formatOptions 60 "$f" --out "small/$(basename "$f" .png).jpg" > /dev/null
+          done
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: /tmp/screens
+          retention-days: 7
+      - name: Print for the log
+        run: |
+          for f in small/*.jpg; do
+            echo "FILE $(basename "$f")"; base64 -b 4000 -i "$f"; echo "END"
+          done

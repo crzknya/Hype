@@ -171,7 +171,10 @@ struct CloseIconButton: View {
 struct TimeframeSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+    @Environment(\.verticalSizeClass) private var vSize
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 8), count: vSize == .compact ? 9 : 5)
+    }
 
     private enum SizeKind { case ticks, volume }
     @State private var adding: SizeKind?
@@ -193,7 +196,14 @@ struct TimeframeSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(L("Timeframe")).font(.headline)
+                HStack {
+                    Text(L("Timeframe")).font(.headline)
+                    // In landscape a sheet covers the screen and cannot be swiped away.
+                    if vSize == .compact {
+                        Spacer()
+                        CloseIconButton { dismiss() }
+                    }
+                }
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(CandleInterval.timed) { choice($0) }
                 }
@@ -344,14 +354,14 @@ struct ChartScreen: View {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { close() } }
             }
             // Rotating the phone turns the chart; the rest of the app stays portrait.
-            .onAppear { OrientationLock.allow(.allButUpsideDown) }
-            .onDisappear { OrientationLock.allow(.portrait, rotateTo: .portrait) }
+            .onAppear { OrientationLock.chartOpened() }
+            .onDisappear { OrientationLock.chartClosed() }
             .sheet(isPresented: $showIndicators) { IndicatorsSheet() }
         }
     }
 
     private func close() {
-        OrientationLock.allow(.portrait, rotateTo: .portrait)
+        OrientationLock.chartClosed()
         dismiss()
     }
 }

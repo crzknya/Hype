@@ -7,6 +7,8 @@ struct OrderFormView: View {
     let bar: OrderBarState
     /// Side to start with (from the Long/Short buttons); nil keeps the default.
     var initialBuy: Bool? = nil
+    /// Landscape: fewer rows, so that size, options and the first summary lines fit without scrolling.
+    var dense = false
     /// Called after an order was placed successfully (the sheet closes itself).
     var onPlaced: (() -> Void)? = nil
 
@@ -20,7 +22,7 @@ struct OrderFormView: View {
     @State private var sliderFromSize = false
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: dense ? 6 : 8) {
             sideToggle
             // Order type and leverage share one row (leverage as a compact chip; spot has none).
             HStack(spacing: 6) {
@@ -227,29 +229,33 @@ struct OrderFormView: View {
         .disabled(f.riskOn)
     }
 
+    @ViewBuilder
     private var options: some View {
+        if dense { denseOptions } else { fullOptions }
+    }
+
+    /// All options in one row.
+    private var denseOptions: some View {
+        HStack(spacing: 8) {
+            if !market.isSpot { Toggle("Reduce", isOn: $f.reduceOnly).toggleStyle(CheckToggle()) }
+            if !market.isSpot && f.type.allowsTpsl {
+                Toggle("TP/SL", isOn: $f.tpslOn).toggleStyle(CheckToggle())
+                Toggle(L("Risk"), isOn: $f.riskOn).toggleStyle(CheckToggle())
+            }
+            Spacer(minLength: 0)
+            if f.type == .limit { tifMenu }
+        }
+        .font(.system(size: 11))
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+
+    private var fullOptions: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 if !market.isSpot { Toggle("Reduce", isOn: $f.reduceOnly).toggleStyle(CheckToggle()) }
                 Spacer()
-                if f.type == .limit {
-                    // Same size as the checkboxes in this row (a menu picker uses the large body font).
-                    Menu {
-                        Picker("TIF", selection: $f.tif) {
-                            Text("GTC").tag(TIF.gtc)
-                            Text("IOC").tag(TIF.ioc)
-                            Text("Post").tag(TIF.alo)
-                        }
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text(f.tif == .gtc ? "GTC" : f.tif == .ioc ? "IOC" : "Post").font(.system(size: 12, weight: .semibold))
-                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
-                        }
-                        .foregroundStyle(Color.hlAccent)
-                        .padding(.horizontal, 8).frame(height: 24)
-                        .background(Color.hlAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
-                    }
-                }
+                if f.type == .limit { tifMenu }
             }
             if !market.isSpot && f.type.allowsTpsl {
                 HStack {
@@ -262,29 +268,49 @@ struct OrderFormView: View {
         .font(.system(size: 12))
     }
 
+    /// Same size as the checkboxes in its row (a menu picker uses the large body font).
+    private var tifMenu: some View {
+        Menu {
+            Picker("TIF", selection: $f.tif) {
+                Text("GTC").tag(TIF.gtc)
+                Text("IOC").tag(TIF.ioc)
+                Text("Post").tag(TIF.alo)
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(f.tif == .gtc ? "GTC" : f.tif == .ioc ? "IOC" : "Post").font(.system(size: 12, weight: .semibold))
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
+            }
+            .fixedSize()
+            .foregroundStyle(Color.hlAccent)
+            .padding(.horizontal, 8).frame(height: 24)
+            .background(Color.hlAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+
     /// Size as a share of what's available: slider with its percentage and quick 25 / 50 / 75 / 100 % steps.
     private var sizeSlider: some View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
                 Slider(value: $f.pct, in: 0...1)
                     .tint(f.isBuy ? .hlGreen : .hlRed)
-                Text(f.riskOn ? "—" : "\(Int((f.pct * 100).rounded()))%")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(f.pct > 0 && !f.riskOn ? Color.primary : Color.hlMuted)
-                    .frame(width: 36, alignment: .trailing)
-            }
-            HStack(spacing: 4) {
-                ForEach([0.25, 0.5, 0.75, 1.0], id: \.self) { p in
-                    let on = abs(f.pct - p) < 0.005
-                    Button("\(Int(p * 100))%") { f.pct = p }
-                        .font(.system(size: 10, weight: .semibold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 4)
-                        .foregroundStyle(on ? Color.primary : Color.hlMuted)
-                        .background(on ? (f.isBuy ? Color.hlGreen : Color.hlRed).opacity(0.25) : Color.hlCard2,
-                                    in: RoundedRectangle(cornerRadius: 6))
-                        .buttonStyle(.plain)
+                if dense {
+                    // The quick steps open from the percentage.
+                    Menu {
+                        ForEach([0.25, 0.5, 0.75, 1.0], id: \.self) { p in
+                            Button("\(Int(p * 100))%") { f.pct = p }
+                        }
+                    } label: {
+                        percentText
+                            .frame(width: 44, height: 26)
+                            .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    percentText.frame(width: 36, alignment: .trailing)
                 }
             }
+            if !dense { quickSteps }
         }
         // With risk sizing the size comes from the risk and the stop, not from a share of the balance.
         .disabled(f.riskOn)
@@ -293,6 +319,27 @@ struct OrderFormView: View {
             if sliderFromSize { sliderFromSize = false; return }
             applyPct(v)
         }
+    }
+
+    private var quickSteps: some View {
+        HStack(spacing: 4) {
+            ForEach([0.25, 0.5, 0.75, 1.0], id: \.self) { p in
+                let on = abs(f.pct - p) < 0.005
+                Button("\(Int(p * 100))%") { f.pct = p }
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(maxWidth: .infinity).padding(.vertical, 4)
+                    .foregroundStyle(on ? Color.primary : Color.hlMuted)
+                    .background(on ? (f.isBuy ? Color.hlGreen : Color.hlRed).opacity(0.25) : Color.hlCard2,
+                                in: RoundedRectangle(cornerRadius: 6))
+                    .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var percentText: some View {
+        Text(f.riskOn ? "—" : "\(Int((f.pct * 100).rounded()))%")
+            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .foregroundStyle(f.pct > 0 && !f.riskOn ? Color.primary : Color.hlMuted)
     }
 
     private var trailingFields: some View {

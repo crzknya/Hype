@@ -32,7 +32,7 @@ targets:
           UIColorName: ""
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
-        # Landscape is allowed only while the full-screen chart is open (OrientationLock).
+        # Landscape is used by the landscape trade layout and by open full-screen charts (OrientationLock).
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIUserInterfaceStyle: Dark
         UIBackgroundModes: [fetch]
@@ -58,3 +58,25 @@ targets:
         CODE_SIGN_IDENTITY: ""
         ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     scheme: {}
+  # Screenshots on a simulator; not part of the app's scheme.
+  HypeScreens:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Hype
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hype.trader.screens
+        GENERATE_INFOPLIST_FILE: "YES"
+        SWIFT_VERSION: "5.0"
+        TEST_TARGET_NAME: Hype
+schemes:
+  Screens:
+    build:
+      targets:
+        Hype: [test]
+        HypeScreens: [test]
+    test:
+      targets: [HypeScreens]

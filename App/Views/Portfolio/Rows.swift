@@ -4,6 +4,8 @@ import HyperCore
 struct PositionRow: View {
     @Environment(AppModel.self) private var model
     let position: Position
+    /// Two lines for the landscape trade screen.
+    var compact = false
     @State private var sheet: PositionSheet?
     @State private var pending: PendingConfirm?
 
@@ -14,10 +16,77 @@ struct PositionRow: View {
 
     var body: some View {
         let p = position
+        Group {
+            if compact { compactCard } else { fullCard }
+        }
+        .confirmDialog($pending)
+        .sheet(item: $sheet) { s in
+            switch s {
+            case .close: ClosePositionSheet(position: p)
+            case .tpsl: TpslSheet(position: p)
+            case .margin: MarginSheet(position: p)
+            case .trailing: TrailingStopSheet(position: p)
+            }
+        }
+    }
+
+    private var compactCard: some View {
+        let p = position
+        let m = model.market(p.coin)
+        let closeColor: Color = p.isLong ? .hlRed : .hlGreen
+        return HStack(spacing: 8) {
+            Button { model.select(p.coin) } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        Text(model.displayName(p.coin)).font(.system(size: 13, weight: .semibold))
+                        SideBadge(isLong: p.isLong)
+                        Text("\(Fmt.num(p.size, m?.szDecimals ?? 4)) · \(p.leverage)x").font(.system(size: 11, design: .monospaced))
+                    }
+                    HStack(spacing: 6) {
+                        Text("\(Fmt.price(p.entryPx)) → \(Fmt.price(p.markPx))").foregroundStyle(Color.hlMuted)
+                        if let liq = p.liquidationPx {
+                            Text("\(L("Liq.")) \(Fmt.price(liq))").foregroundStyle(Color.hlOrange)
+                        }
+                    }
+                    .font(.system(size: 10, design: .monospaced))
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(Fmt.signedUsd(p.unrealizedPnl)).font(.system(size: 13, weight: .bold, design: .monospaced))
+                Text(Fmt.pct(p.returnOnEquity)).font(.system(size: 10, design: .monospaced))
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(Color.pnl(p.unrealizedPnl))
+            if model.canTrade {
+                HStack(spacing: 4) {
+                    actionButton(L("Close"), color: closeColor) { confirmClose(1) }
+                    actionButton("TP/SL") { sheet = .tpsl }
+                    Menu {
+                        Button(L("Limit")) { sheet = .close }
+                        Button("Chase") { confirmChaseClose(p, m) }
+                        menuItems(p, m)
+                    } label: { menuIcon }
+                }
+                .frame(width: 154)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .themedCard()
+    }
+
+    private var fullCard: some View {
+        let p = position
         let m = model.market(p.coin)
         let mark = model.mid(p.coin)
         let tpsl = model.openOrders.filter { $0.coin == p.coin && $0.isTrigger && $0.reduceOnly }
-        VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 // Tap the market name to open it on the trade screen.
                 Button { model.select(p.coin) } label: {
@@ -71,39 +140,35 @@ struct PositionRow: View {
                     actionButton("Chase", color: closeColor) { confirmChaseClose(p, m) }
                     actionButton(L("Limit"), color: closeColor) { sheet = .close }
                     actionButton("TP/SL") { sheet = .tpsl }
-                    Menu {
-                        Button(L("Close 50%")) { confirmClose(0.5) }
-                        Button(L("Close 25%")) { confirmClose(0.25) }
-                        Button(L("Reverse position")) {
-                            pending = PendingConfirm(
-                                title: L("Reverse position"),
-                                message: L("Market order for {0} {1}: closes the {2} and opens the opposite position of the same size.",
-                                           Fmt.num(p.size * 2, m?.szDecimals ?? 4), model.displayName(p.coin), p.isLong ? L("Long") : L("Short")),
-                                button: L("Reverse")) {
-                                model.perform { try await model.reverse(p) }
-                            }
-                        }
-                        Button(L("Trailing stop")) { sheet = .trailing }
-                        if p.leverageType == "isolated" { Button(L("Adjust margin")) { sheet = .margin } }
-                        Button(L("Open chart")) { model.select(p.coin) }
-                    } label: {
-                        Image(systemName: "ellipsis").frame(width: 34, height: 30)
-                            .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 6))
-                    }
+                    Menu { menuItems(p, m) } label: { menuIcon }
                 }
             }
         }
         .padding(12)
         .themedCard()
-        .confirmDialog($pending)
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .close: ClosePositionSheet(position: p)
-            case .tpsl: TpslSheet(position: p)
-            case .margin: MarginSheet(position: p)
-            case .trailing: TrailingStopSheet(position: p)
+    }
+
+    private var menuIcon: some View {
+        Image(systemName: "ellipsis").frame(width: 34, height: 30)
+            .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    @ViewBuilder
+    private func menuItems(_ p: Position, _ m: Market?) -> some View {
+        Button(L("Close 50%")) { confirmClose(0.5) }
+        Button(L("Close 25%")) { confirmClose(0.25) }
+        Button(L("Reverse position")) {
+            pending = PendingConfirm(
+                title: L("Reverse position"),
+                message: L("Market order for {0} {1}: closes the {2} and opens the opposite position of the same size.",
+                           Fmt.num(p.size * 2, m?.szDecimals ?? 4), model.displayName(p.coin), p.isLong ? L("Long") : L("Short")),
+                button: L("Reverse")) {
+                model.perform { try await model.reverse(p) }
             }
         }
+        Button(L("Trailing stop")) { sheet = .trailing }
+        if p.leverageType == "isolated" { Button(L("Adjust margin")) { sheet = .margin } }
+        Button(L("Open chart")) { model.select(p.coin) }
     }
 
     /// Reduce-only post-only order at the top of the book that follows it until the whole position is closed.
@@ -136,6 +201,7 @@ struct PositionRow: View {
     private func actionButton(_ title: String, color: Color = .primary, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(color)
+                .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity).frame(height: 30)
                 .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 6))
         }
@@ -146,6 +212,8 @@ struct PositionRow: View {
 struct OrderRow: View {
     @Environment(AppModel.self) private var model
     let order: OpenOrder
+    /// Two lines instead of three for the landscape trade screen.
+    var compact = false
     @State private var editing = false
     @State private var busy = false
 
@@ -165,14 +233,19 @@ struct OrderRow: View {
                         Text(L("Trigger {0}", o.triggerCondition.isEmpty ? Fmt.price(o.triggerPx) : o.triggerCondition))
                     }
                     if !o.orderType.contains("Market") { Text(L("Price {0}", Fmt.price(o.limitPx))) }
+                    if compact { filled(o, m) }
                 }
                 .font(.system(size: 11, design: .monospaced))
-                HStack(spacing: 10) {
-                    Text("\(Fmt.num(o.origSz - o.sz, m?.szDecimals ?? 4)) / \(o.sz == 0 ? L("position") : Fmt.num(o.origSz, m?.szDecimals ?? 4))")
-                    Text(Fmt.dateTime(o.timestamp)).foregroundStyle(Color.hlMuted)
+                if !compact {
+                    HStack(spacing: 10) {
+                        filled(o, m)
+                        Text(Fmt.dateTime(o.timestamp)).foregroundStyle(Color.hlMuted)
+                    }
+                    .font(.system(size: 11, design: .monospaced))
                 }
-                .font(.system(size: 11, design: .monospaced))
             }
+            .lineLimit(compact ? 1 : nil)
+            .minimumScaleFactor(compact ? 0.7 : 1)
             Spacer()
             if model.canTrade {
                 Button { editing = true } label: { Image(systemName: "pencil") }
@@ -190,9 +263,14 @@ struct OrderRow: View {
                 .buttonStyle(.bordered).controlSize(.small).tint(.hlRed)
             }
         }
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, compact ? 6 : 10)
         .themedCard()
         .sheet(isPresented: $editing) { ModifyOrderSheet(order: o) }
+    }
+
+    private func filled(_ o: OpenOrder, _ m: Market?) -> some View {
+        Text("\(Fmt.num(o.origSz - o.sz, m?.szDecimals ?? 4)) / \(o.sz == 0 ? L("position") : Fmt.num(o.origSz, m?.szDecimals ?? 4))")
     }
 }
 
@@ -371,12 +449,14 @@ struct AccountPanel: View {
     let coin: String
     /// Shows only this tab (0 positions, 1 orders, 2 trades) without the tab picker.
     var fixedTab: Int? = nil
+    /// Landscape: short rows first, the filter and "all" buttons under them.
+    var compact = false
     @State private var tab = 0
     @State private var onlyThisCoin = false
     @State private var pending: PendingConfirm?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: compact ? 5 : 8) {
             if fixedTab == nil {
                 UnderlineTabs(items: [
                     .init(id: 0, title: L("Positions"), count: model.positions.count),
@@ -384,49 +464,64 @@ struct AccountPanel: View {
                     .init(id: 2, title: L("Trades")),
                 ], selection: $tab)
             }
-            HStack {
-                Toggle(L("Only {0}", model.displayName(coin)), isOn: $onlyThisCoin).toggleStyle(CheckToggle()).font(.caption)
-                Spacer()
-                if current == 1 && !orders.isEmpty && model.canTrade {
-                    Button(L("Cancel all")) {
-                        let c: String? = onlyThisCoin ? coin : nil
-                        pending = PendingConfirm(title: L("Cancel all orders"), message: L("Orders to cancel: {0}", orders.count),
-                                                 button: L("Cancel all")) {
-                            model.perform { try await model.cancelAll(coin: c) }
-                        }
-                    }
-                        .font(.caption.bold()).foregroundStyle(Color.hlRed)
-                }
-                if current == 0 && !model.positions.isEmpty && model.canTrade && !onlyThisCoin {
-                    Button(L("Close all")) {
-                        pending = PendingConfirm(title: L("Close all positions"),
-                                                 message: L("Market close of all positions: {0}", model.positions.count),
-                                                 button: L("Close all")) {
-                            model.perform { try await model.closeAll() }
-                        }
-                    }
-                        .font(.caption.bold()).foregroundStyle(Color.hlRed)
-                }
-            }
+            if !compact { controls }
             if model.account == nil {
-                EmptyState(text: L("Connect an account in Settings to see positions and trade"), icon: "person.crop.circle.badge.plus")
+                empty(L("Connect an account in Settings to see positions and trade"), icon: "person.crop.circle.badge.plus")
             } else {
                 switch current {
                 case 0:
-                    if positions.isEmpty { EmptyState(text: L("No open positions")) }
-                    ForEach(positions) { PositionRow(position: $0) }
+                    if positions.isEmpty { empty(L("No open positions")) }
+                    ForEach(positions) { PositionRow(position: $0, compact: compact) }
                 case 1:
                     ChaseList(coin: onlyThisCoin ? coin : nil)
-                    if orders.isEmpty { EmptyState(text: L("No open orders")) }
-                    ForEach(orders) { OrderRow(order: $0) }
+                    if orders.isEmpty { empty(L("No open orders")) }
+                    ForEach(orders) { OrderRow(order: $0, compact: compact) }
                 default:
                     let f = fills
-                    if f.isEmpty { EmptyState(text: L("No trades yet")) }
+                    if f.isEmpty { empty(L("No trades yet")) }
                     ForEach(FillGroup.group(Array(f.prefix(200))).prefix(30)) { FillGroupRow(group: $0) }
                 }
             }
+            if compact && model.account != nil { controls.padding(.horizontal, 4).padding(.vertical, 2) }
         }
         .confirmDialog($pending)
+    }
+
+    @ViewBuilder
+    private func empty(_ text: String, icon: String = "tray") -> some View {
+        if compact {
+            Text(text).font(.caption).foregroundStyle(Color.hlMuted)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.vertical, 6)
+        } else {
+            EmptyState(text: text, icon: icon)
+        }
+    }
+
+    private var controls: some View {
+        HStack {
+            Toggle(L("Only {0}", model.displayName(coin)), isOn: $onlyThisCoin).toggleStyle(CheckToggle()).font(.caption)
+            Spacer()
+            if current == 1 && !orders.isEmpty && model.canTrade {
+                Button(L("Cancel all")) {
+                    let c: String? = onlyThisCoin ? coin : nil
+                    pending = PendingConfirm(title: L("Cancel all orders"), message: L("Orders to cancel: {0}", orders.count),
+                                             button: L("Cancel all")) {
+                        model.perform { try await model.cancelAll(coin: c) }
+                    }
+                }
+                    .font(.caption.bold()).foregroundStyle(Color.hlRed)
+            }
+            if current == 0 && !model.positions.isEmpty && model.canTrade && !onlyThisCoin {
+                Button(L("Close all")) {
+                    pending = PendingConfirm(title: L("Close all positions"),
+                                             message: L("Market close of all positions: {0}", model.positions.count),
+                                             button: L("Close all")) {
+                        model.perform { try await model.closeAll() }
+                    }
+                }
+                    .font(.caption.bold()).foregroundStyle(Color.hlRed)
+            }
+        }
     }
 
     private var current: Int { fixedTab ?? tab }

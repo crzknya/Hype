@@ -19,14 +19,27 @@ struct MarketsView: View {
     }
 
     var body: some View {
+        let landscape = model.tradeLayout == .landscape
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("", selection: $segment) {
-                    ForEach(Segment.allCases) { Text(L($0.rawValue)).tag($0) }
+                if landscape {
+                    // One row instead of the navigation bar, the search bar and the segments.
+                    HStack(spacing: 12) {
+                        ConnectionDot(connected: model.wsConnected)
+                        SearchField(text: $search, prompt: L("Search coin")).frame(width: 220)
+                        segments
+                        moversLink
+                        sortMenu
+                    }
+                    .font(.system(size: 17))
+                    .foregroundStyle(Color.hlAccent)
+                    .padding(.horizontal)
+                    .padding(.vertical, 6)
+                } else {
+                    segments
+                        .padding(.horizontal)
+                        .padding(.vertical, 8)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.vertical, 8)
 
                 if segment == .hip3 && search.isEmpty && !availableCategories.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -42,13 +55,14 @@ struct MarketsView: View {
                 if segment == .outcomes {
                     OutcomesList(search: search)
                 } else {
-                    MarketList(markets: list, onSelect: { model.select($0.id) })
+                    MarketList(markets: list, wide: landscape, onSelect: { model.select($0.id) })
                 }
             }
             .themedBackground()
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search coin"))
+            .modifier(MarketSearch(text: $search, prompt: L("Search coin"), inBar: !landscape))
             .navigationTitle(L("Markets"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(landscape ? .hidden : .automatic, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 6) {
@@ -60,28 +74,40 @@ struct MarketsView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink { MoversView() } label: {
-                        Image(systemName: "flame")
-                    }
-                    .accessibilityLabel(L("Movers"))
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Picker(L("Sort"), selection: $sort) {
-                            ForEach(SortKey.allCases) { Text(L($0.rawValue)).tag($0) }
-                        }
-                        Toggle(L("Descending"), isOn: $descending)
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down.circle")
-                    }
-                }
+                ToolbarItem(placement: .topBarTrailing) { moversLink }
+                ToolbarItem(placement: .topBarTrailing) { sortMenu }
             }
             .refreshable { await model.refreshMarkets(allHip3: true) }
             .overlay {
                 if !model.metaLoaded { ProgressView(L("Loading markets…")) }
             }
         }
+    }
+
+    private var segments: some View {
+        Picker("", selection: $segment) {
+            ForEach(Segment.allCases) { Text(L($0.rawValue)).tag($0) }
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var moversLink: some View {
+        NavigationLink { MoversView() } label: {
+            Image(systemName: "flame")
+        }
+        .accessibilityLabel(L("Movers"))
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker(L("Sort"), selection: $sort) {
+                ForEach(SortKey.allCases) { Text(L($0.rawValue)).tag($0) }
+            }
+            Toggle(L("Descending"), isOn: $descending)
+        } label: {
+            Image(systemName: "arrow.up.arrow.down.circle")
+        }
+        .accessibilityLabel(L("Sort"))
     }
 
     private var availableCategories: [MarketCategory] {
@@ -133,15 +159,65 @@ struct MarketsView: View {
     }
 }
 
+/// Search field for a landscape row; the system one takes a row of its own.
+struct SearchField: View {
+    @Binding var text: String
+    let prompt: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Color.hlMuted)
+            TextField(prompt, text: $text)
+                .font(.system(size: 15))
+                .foregroundStyle(Color.primary)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(Color.hlMuted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("Clear"))
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// The system search bar under the navigation bar, or none where the screen has its own field.
+struct MarketSearch: ViewModifier {
+    @Binding var text: String
+    let prompt: String
+    let inBar: Bool
+
+    func body(content: Content) -> some View {
+        if inBar {
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+        } else {
+            content
+        }
+    }
+}
+
 struct MarketList: View {
     @Environment(AppModel.self) private var model
     let markets: [Market]
+    /// Landscape: volume, open interest and funding in their own columns.
+    var wide = false
     let onSelect: (Market) -> Void
 
     var body: some View {
         List {
             HStack {
-                Text(L("Coin / Volume")).frame(maxWidth: .infinity, alignment: .leading)
+                Text(wide ? L("Coin") : L("Coin / Volume")).frame(maxWidth: .infinity, alignment: .leading)
+                if wide {
+                    Text(L("24h volume")).frame(width: MarketRow.column, alignment: .trailing)
+                    Text(L("Open interest")).frame(width: MarketRow.column, alignment: .trailing)
+                    Text(L("Funding")).frame(width: MarketRow.column, alignment: .trailing)
+                }
                 Text(L("Price")).frame(width: 100, alignment: .trailing)
                 Text(L("24h")).frame(width: 76, alignment: .trailing)
             }
@@ -150,7 +226,7 @@ struct MarketList: View {
             .listRowBackground(Color.hlBg)
 
             ForEach(markets) { m in
-                MarketRow(market: m)
+                MarketRow(market: m, wide: wide)
                     .contentShape(Rectangle())
                     .onTapGesture { onSelect(m) }
                     .listRowBackground(Color.hlBg)
@@ -171,8 +247,10 @@ struct MarketList: View {
 }
 
 struct MarketRow: View {
+    static let column: CGFloat = 104
     @Environment(AppModel.self) private var model
     let market: Market
+    var wide = false
 
     var body: some View {
         let px = model.mid(market.id)
@@ -190,15 +268,28 @@ struct MarketRow: View {
                     if !market.isSpot { Badge(text: "\(market.maxLeverage)x") }
                     if market.isHip3 { Badge(text: market.dex, color: Color.hlOrange) }
                 }
-                HStack(spacing: 6) {
-                    Text(Fmt.compactUsd(market.dayNtlVlm)).font(.caption2).foregroundStyle(Color.hlMuted)
-                    if !market.isSpot {
-                        Text("F " + Fmt.pct(market.funding, 4))
-                            .font(.caption2).foregroundStyle(market.funding >= 0 ? Color.hlGreen.opacity(0.8) : Color.hlRed.opacity(0.8))
+                if !wide {
+                    HStack(spacing: 6) {
+                        Text(Fmt.compactUsd(market.dayNtlVlm)).font(.caption2).foregroundStyle(Color.hlMuted)
+                        if !market.isSpot {
+                            Text("F " + Fmt.pct(market.funding, 4)).font(.caption2).foregroundStyle(fundingColor)
+                        }
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if wide {
+                Group {
+                    Text(Fmt.compactUsd(market.dayNtlVlm)).frame(width: Self.column, alignment: .trailing)
+                    Text(market.isSpot ? "—" : Fmt.compactUsd(market.openInterestUsd)).frame(width: Self.column, alignment: .trailing)
+                    Text(market.isSpot ? "—" : Fmt.pct(market.funding, 4))
+                        .foregroundStyle(market.isSpot ? Color.hlMuted : fundingColor)
+                        .frame(width: Self.column, alignment: .trailing)
+                }
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(Color.hlMuted)
+                .lineLimit(1)
+            }
             Text(Fmt.price(px))
                 .font(.system(size: 14, weight: .medium, design: .monospaced))
                 .lineLimit(1).minimumScaleFactor(0.6)
@@ -206,6 +297,56 @@ struct MarketRow: View {
             ChangePill(value: change).frame(width: 76, alignment: .trailing)
         }
         .padding(.vertical, 2)
+    }
+
+    private var fundingColor: Color {
+        (market.funding >= 0 ? Color.hlGreen : Color.hlRed).opacity(0.8)
+    }
+}
+
+/// Markets as tiles in three columns: the picker in landscape, where a list shows two rows over the keyboard.
+struct MarketTiles: View {
+    @Environment(AppModel.self) private var model
+    let markets: [Market]
+    let onSelect: (Market) -> Void
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 6) {
+                ForEach(markets) { m in
+                    Button { onSelect(m) } label: { tile(m) }.buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 12)
+            if markets.isEmpty && model.metaLoaded { EmptyState(text: L("Nothing found"), icon: "magnifyingglass") }
+        }
+        .scrollDismissesKeyboard(.immediately)
+    }
+
+    private func tile(_ m: Market) -> some View {
+        let px = model.mid(m.id)
+        let change = m.prevDayPx > 0 && px > 0 ? px / m.prevDayPx - 1 : m.change24h
+        return HStack(spacing: 6) {
+            if model.favorites.contains(m.id) {
+                Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Color.hlYellow)
+            }
+            Text(m.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.primary)
+            if m.isHip3 { Badge(text: m.dex, color: Color.hlOrange) }
+            Spacer(minLength: 4)
+            Text(Fmt.price(px)).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.primary)
+            Text(Fmt.pct(change)).font(.system(size: 12, weight: .medium, design: .monospaced)).foregroundStyle(Color.pnl(change))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.horizontal, 10)
+        .frame(height: 38)
+        .background(Color.hlCard, in: RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            if m.id == model.selectedCoin { RoundedRectangle(cornerRadius: 8).stroke(Color.hlAccent.opacity(0.7), lineWidth: 1) }
+        }
+        .contentShape(Rectangle())
     }
 }
 
@@ -215,29 +356,47 @@ struct MarketPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
     @AppStorage("marketPickerKind") private var kind = 0   // 3 favorites, 0 perps, 1 HIP-3, 2 spot
+    @Environment(\.verticalSizeClass) private var vSize
 
     var body: some View {
+        let landscape = vSize == .compact
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("", selection: $kind) {
-                    Text("★").tag(3)
-                    Text(L("Perps")).tag(0)
-                    Text("HIP-3").tag(1)
-                    Text(L("Spot")).tag(2)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal).padding(.vertical, 8)
-                MarketList(markets: list) { m in
-                    model.select(m.id, openTrade: false)
-                    dismiss()
+                if landscape {
+                    HStack(spacing: 12) {
+                        CloseIconButton { dismiss() }
+                        SearchField(text: $search, prompt: L("Search coin"))
+                        kindPicker
+                    }
+                    .padding(.horizontal).padding(.vertical, 8)
+                    MarketTiles(markets: list, onSelect: pick)
+                } else {
+                    kindPicker.padding(.horizontal).padding(.vertical, 8)
+                    MarketList(markets: list, onSelect: pick)
                 }
             }
             .themedBackground()
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search"))
+            .modifier(MarketSearch(text: $search, prompt: L("Search"), inBar: !landscape))
             .navigationTitle(L("Select market"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(landscape ? .hidden : .automatic, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } } }
         }
+    }
+
+    private var kindPicker: some View {
+        Picker("", selection: $kind) {
+            Text("★").tag(3)
+            Text(L("Perps")).tag(0)
+            Text("HIP-3").tag(1)
+            Text(L("Spot")).tag(2)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private func pick(_ m: Market) {
+        model.select(m.id, openTrade: false)
+        dismiss()
     }
 
     var list: [Market] {

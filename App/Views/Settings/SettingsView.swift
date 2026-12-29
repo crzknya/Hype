@@ -91,7 +91,11 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 4)
                     .id("appearance")
-                    Picker(L("Trade screen layout"), selection: $model.tradeLayout) {
+                    Picker(L("Trade screen layout"), selection: Binding(get: { model.tradeLayout }, set: { new in
+                        // The landscape layout rebuilds the screens: come back to this place.
+                        if (new == .landscape) != (model.tradeLayout == .landscape) { model.returnToAppearance = true }
+                        model.tradeLayout = new
+                    })) {
                         ForEach(TradeLayout.allCases) { Text($0.title).tag($0) }
                     }
                     Text(model.tradeLayout.help).font(.caption).foregroundStyle(Color.hlMuted)
@@ -527,7 +531,9 @@ struct PerfDetails: View {
 /// Themes as small previews: background, card, a few candles and the accent color.
 struct ThemeGrid: View {
     @Environment(AppModel.self) private var model
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: model.tradeLayout == .landscape ? 7 : 4)
+    }
 
     var body: some View {
         LazyVGrid(columns: columns, spacing: 10) {
