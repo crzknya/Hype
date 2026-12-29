@@ -174,6 +174,31 @@ struct PrimaryButton: View {
     }
 }
 
+/// The main button with a Done button beside it while the keyboard is up. The system's keyboard toolbar
+/// floats over the content and covered the main button.
+struct KeyboardDoneRow<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var keyboardUp = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            content
+            if keyboardUp {
+                Button(L("Done")) { hideKeyboard() }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.hlAccent)
+                    .frame(width: 76, height: 46)
+                    .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 12))
+                    .buttonStyle(.plain)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: keyboardUp)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+    }
+}
+
 struct PercentButtons: View {
     let onSelect: (Double) -> Void
     var values: [Double] = [0.1, 0.25, 0.5, 0.75, 1]

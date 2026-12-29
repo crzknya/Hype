@@ -23,17 +23,19 @@ struct ClosePositionSheet: View {
                         Slider(value: $pct, in: 0.05...1, step: 0.05)
                         PercentButtons(onSelect: { pct = $0 }, values: [0.25, 0.5, 0.75, 1])
                     }
+                    // Without a price the position closes at market: counted at the mid price.
+                    let mid = model.mid(position.coin)
+                    let px: Double? = Fmt.isBlank(priceText) ? (mid > 0 ? mid : nil) : Fmt.parse(priceText)
+                    let pnl = px.map { ($0 - position.entryPx) * position.size * pct * (position.isLong ? 1 : -1) }
+                    LabeledContent(L("Expected PnL")) {
+                        Text(pnl.map { Fmt.signedUsd($0) } ?? "—").foregroundStyle(Color.pnl(pnl ?? 0))
+                    }
                 } footer: {
                     Text(L("Reduce-only limit order to close. Leave the price empty to close at market."))
                 }
-                if let px = Fmt.parse(priceText) {
-                    Section {
-                        let pnl = (px - position.entryPx) * position.size * pct * (position.isLong ? 1 : -1)
-                        LabeledContent(L("Expected PnL")) { Text(Fmt.signedUsd(pnl)).foregroundStyle(Color.pnl(pnl)) }
-                    }
-                }
             }
-            // Pinned under the form so it stays on screen at the half-height detent.
+            .compactSheetForm()
+            // Pinned under the form so it stays on screen.
             .safeAreaInset(edge: .bottom) {
                 // Market only when the price is really empty; an unreadable price disables the button.
                 let blank = Fmt.isBlank(priceText)
@@ -55,9 +57,8 @@ struct ClosePositionSheet: View {
             .navigationTitle(L("Close {0}", model.displayName(position.coin)))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } } }
-            .keyboardDoneToolbar()
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.height(450)])
     }
 }
 
@@ -91,27 +92,27 @@ struct TpslSheet: View {
                 } footer: {
                     Text(L("Orders for the whole position (market when triggered). Existing position TP/SL will be replaced; clear a field to remove it. Buttons set % ROE including leverage."))
                 }
-                Section {
-                    PrimaryButton(title: L("Save"), busy: busy) {
-                        busy = true
-                        Task {
-                            do {
-                                let msg = try await model.setPositionTpsl(position, tp: try value(tpText, had: tpOrder != nil, name: L("Take profit")),
-                                                                          sl: try value(slText, had: slOrder != nil, name: L("Stop loss")),
-                                                                          replacing: [tpOrder, slOrder].compactMap { $0 })
-                                model.show(.success, msg)
-                                dismiss()
-                            } catch { model.show(.error, error.localizedDescription) }
-                            busy = false
-                        }
+            }
+            .compactSheetForm()
+            .safeAreaInset(edge: .bottom) {
+                PrimaryButton(title: L("Save"), busy: busy) {
+                    busy = true
+                    Task {
+                        do {
+                            let msg = try await model.setPositionTpsl(position, tp: try value(tpText, had: tpOrder != nil, name: L("Take profit")),
+                                                                      sl: try value(slText, had: slOrder != nil, name: L("Stop loss")),
+                                                                      replacing: [tpOrder, slOrder].compactMap { $0 })
+                            model.show(.success, msg)
+                            dismiss()
+                        } catch { model.show(.error, error.localizedDescription) }
+                        busy = false
                     }
-                    .listRowBackground(Color.clear)
                 }
+                .sheetActionBar()
             }
             .navigationTitle("TP/SL \(model.displayName(position.coin))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } } }
-            .keyboardDoneToolbar()
             .onAppear {
                 let existing = model.openOrders.filter { $0.coin == position.coin && $0.isTrigger && $0.reduceOnly }
                 func pick(_ prefix: String) -> OpenOrder? {
@@ -179,6 +180,9 @@ struct MarginSheet: View {
                 NumField(title: L("Amount $"), text: $amountText)
                 LabeledContent(L("Current margin"), value: Fmt.usd(position.marginUsed))
                 LabeledContent(L("Available"), value: Fmt.usd(model.market(position.coin).map { model.withdrawable(for: $0) } ?? model.withdrawableUSDC))
+            }
+            .compactSheetForm()
+            .safeAreaInset(edge: .bottom) {
                 PrimaryButton(title: L("Apply"), busy: busy) {
                     guard let a = Fmt.parse(amountText), a > 0 else { return }
                     busy = true
@@ -191,7 +195,7 @@ struct MarginSheet: View {
                         busy = false
                     }
                 }
-                .listRowBackground(Color.clear)
+                .sheetActionBar()
             }
             .navigationTitle(L("Margin {0}", model.displayName(position.coin)))
             .navigationBarTitleDisplayMode(.inline)
@@ -216,6 +220,9 @@ struct ModifyOrderSheet: View {
                 if order.isTrigger { NumField(title: L("Trigger"), text: $triggerText) }
                 if !order.orderType.contains("Market") || !order.isTrigger { NumField(title: L("Price"), text: $priceText) }
                 NumField(title: L("Size"), text: $sizeText)
+            }
+            .compactSheetForm()
+            .safeAreaInset(edge: .bottom) {
                 PrimaryButton(title: L("Modify order"), busy: busy,
                               disabled: [priceText, triggerText, sizeText].contains { !Fmt.isBlank($0) && (Fmt.parse($0) ?? 0) <= 0 }) {
                     busy = true
@@ -234,12 +241,11 @@ struct ModifyOrderSheet: View {
                         busy = false
                     }
                 }
-                .listRowBackground(Color.clear)
+                .sheetActionBar()
             }
             .navigationTitle(L("Modify order"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } } }
-            .keyboardDoneToolbar()
             .onAppear {
                 priceText = Fmt.input(order.limitPx, 8)
                 triggerText = order.isTrigger ? Fmt.input(order.triggerPx, 8) : ""
@@ -284,6 +290,7 @@ struct TrailingStopSheet: View {
                     Text(L("This will close the position once the price retraces by the amount set."))
                 }
             }
+            .compactSheetForm()
             .safeAreaInset(edge: .bottom) {
                     PrimaryButton(title: L("Set trailing stop"), color: position.isLong ? .hlRed : .hlGreen, busy: busy, disabled: m == nil || !model.canTrade) {
                         guard let m else { return }
@@ -307,18 +314,29 @@ struct TrailingStopSheet: View {
             .navigationTitle(L("Trailing stop"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } } }
-            .keyboardDoneToolbar()
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.height(500)])
     }
 }
 
 extension View {
-    /// Main button pinned at the bottom of a sheet (outside the scrolling form).
-    func sheetActionBar() -> some View {
-        padding(.horizontal, 16)
+    /// Main button pinned at the bottom of a sheet (outside the scrolling form), with Done beside it while typing.
+    func sheetActionBar() -> some View { modifier(SheetActionBar()) }
+
+    /// A short form in a low sheet: no empty band under the title, sections close together.
+    func compactSheetForm() -> some View {
+        contentMargins(.top, 8, for: .scrollContent)
+            .listSectionSpacing(.compact)
+            .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+private struct SheetActionBar: ViewModifier {
+    func body(content: Content) -> some View {
+        KeyboardDoneRow { content }
+            .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, 4)
+            .padding(.bottom, 6)
             .frame(maxWidth: .infinity)
             .background(.bar)
     }

@@ -372,31 +372,18 @@ final class OrderBarState {
 /// above it with a Done button beside it (instead of the system's floating Done, which covered it).
 struct OrderActionBar: View {
     let bar: OrderBarState
-    @State private var keyboardUp = false
 
     var body: some View {
         VStack(spacing: 4) {
             if !bar.detail.isEmpty {
                 Text(bar.detail).font(.caption2.monospacedDigit()).foregroundStyle(Color.hlMuted)
             }
-            HStack(spacing: 8) {
+            KeyboardDoneRow {
                 PrimaryButton(title: bar.title, color: bar.isBuy ? .hlGreen : .hlRed, busy: bar.busy, disabled: !bar.enabled) {
                     bar.submit()
                 }
-                if keyboardUp {
-                    Button(L("Done")) { hideKeyboard() }
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.hlAccent)
-                        .frame(width: 76, height: 46)
-                        .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 12))
-                        .buttonStyle(.plain)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                }
             }
-            .animation(.easeOut(duration: 0.2), value: keyboardUp)
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .padding(.bottom, 6)
