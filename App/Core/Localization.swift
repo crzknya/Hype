@@ -289,6 +289,8 @@ enum Translations {
         "Light": "Светлая",
         "The wallet signed with a different account. Select {0} in the wallet and try again.": "Кошелёк подписал другим аккаунтом. Выберите {0} в кошельке и повторите.",
         "Not a number": "Это не число",
+        "Est. PnL": "Ожид. PnL",
+        "Est. PnL ({0} of position)": "Ожид. PnL ({0} позиции)",
         "Appearance": "Внешний вид",
         "Graphite": "Графит",
         "Ocean": "Океан",

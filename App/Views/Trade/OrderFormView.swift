@@ -665,10 +665,15 @@ struct OrderFormView: View {
                                  value > 0 ? Fmt.usd(value * fee) : "—", crosses ? Color.hlOrange : .primary))
         // Expected fill of a market order from the live book (and √-impact beyond its visible depth).
         var slip = 0.0
+        var exitPx = d.type == .scale ? scalePreview(d)?.avg ?? px : px
+        var exitSize = d.size
         if d.type == .market || crosses, d.size > 0, market.id == model.selectedCoin,
            let est = QuantMath.estimateFill(book: model.book, isBuy: d.isBuy, size: d.size,
                                             limit: crosses ? d.price : nil) {
             slip = est.slippage
+            // What a limit leaves unfilled rests on the book at its own price; an IOC cancels it.
+            if crosses && d.tif == .ioc { exitSize = est.filled }
+            exitPx = crosses && d.tif != .ioc ? (est.avgPrice * est.filled + px * (d.size - est.filled)) / d.size : est.avgPrice
             lines.append(SummaryLine(L("Est. fill ≈"), Fmt.price(est.avgPrice), .primary))
             lines.append(SummaryLine(L("Est. slippage"), "\(Fmt.pct(est.slippage, 3, signed: false)) · \(Fmt.usd(est.slippage * est.avgPrice * est.filled, 2)) · \(L("{0} lvl", est.levels))",
                                      est.slippage > 0.005 ? Color.hlOrange : .primary))
@@ -678,6 +683,15 @@ struct OrderFormView: View {
                 lines.append(SummaryLine(L("Beyond visible book"), impact.map { L("impact ≈ {0}", Fmt.pct($0, 2, signed: false)) } ?? "—", Color.hlOrange))
                 if let impact { slip = max(slip, impact) }
             }
+        }
+        // The order goes against the open position: result of the part it closes. A trailing stop has no known price.
+        if !market.isSpot, d.type != .trailing, d.size > 0, exitPx > 0,
+           let p = model.position(market.id), p.size > 0, p.isLong != d.isBuy {
+            let closed = min(exitSize, p.size)
+            let pnl = (exitPx - p.entryPx) * closed * (p.isLong ? 1 : -1)
+            let share = closed / p.size
+            lines.append(SummaryLine(share < 0.995 ? L("Est. PnL ({0} of position)", Fmt.pct(share, 0, signed: false)) : L("Est. PnL"),
+                                     Fmt.signedUsd(pnl), Color.pnl(pnl)))
         }
         // Round trip: this entry + a taker exit; the move needed to cover it (plus slippage).
         if value > 0, !d.reduceOnly {
