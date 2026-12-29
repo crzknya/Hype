@@ -178,6 +178,12 @@ final class AppModel {
     /// Order history (historicalOrders) and TWAP slice fills.
     var orderHistory: [HistoricalOrder] = []
     var twapFills: [Fill] = []
+    /// Account whose fills and funding are loaded, and since when they are complete.
+    var historyUser: String?
+    @ObservationIgnored var historySince = (fills: Date.distantPast, funding: Date.distantPast)
+    var longHistory: LongHistory?
+    @ObservationIgnored var longHistoryLoad: (key: String, task: Task<Bool, Never>)?
+    @ObservationIgnored var rangeStatsCache: (key: String, stats: RangeStats)?
     /// USDC routes recommended by Hyperliquid ("cctp" or "bridge").
     var usdcWithdrawRoute = "cctp"
     var usdcDepositRoute = "cctp"
@@ -256,7 +262,11 @@ final class AppModel {
             self.wsConnected = c
             if c { self.wsError = nil }
             // After a dropped connection the account streams resume without the gap: fill it from REST.
-            if reconnected { Task { await self.refreshHistoryThrottled() } }
+            if reconnected {
+                // The trades missed meanwhile would leave a hole in the 1s candles: start them over.
+                self.resetSecondBars()
+                Task { await self.refreshHistoryThrottled() }
+            }
         }
         socket.onError = { [weak self] e in
             self?.wsError = CertificatePinning.failedRecently ? CertificatePinning.failureMessage : e
@@ -431,6 +441,7 @@ final class AppModel {
         spotTokens = [:]; categories = [:]; outcomeSpecs = []; outcomeQuestions = []; outcomeCtx = [:]; subAccounts = []
         book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; trades = []; bigTrades = []
         candles = []; sourceCandles = []; candleHistoryEnd = ""
+        resetSecondBars()
         socket.setURL(network.ws)
         Task {
             await refreshMarkets()
@@ -450,6 +461,8 @@ final class AppModel {
         mainPositions = []; dexPositions = [:]; dexSummaries = [:]; activeDexes = []
         ledger = []; spotBalances = []; twaps = []; portfolioRanges = [:]; accountError = nil
         orderHistory = []; twapFills = []
+        historyUser = nil; longHistory = nil
+        longHistoryLoad?.task.cancel(); longHistoryLoad = nil
         abstraction = nil; availableAfterMaintenance = [:]; vaultEquity = 0; stakedHype = 0
         activeAsset = ActiveAssetData()
     }
@@ -673,6 +686,7 @@ final class AppModel {
         if pause {
             marketSubs(selectedCoin).forEach { socket.unsubscribe($0) }
         } else {
+            resetSecondBars()
             marketSubs(selectedCoin).forEach { socket.subscribe($0) }
             Task { await loadCandles() }
         }
@@ -692,10 +706,41 @@ final class AppModel {
         }
     }
 
+    // MARK: 1s candles
+
+    /// Collected for the selected market all the time, so switching to 1s shows everything since it was opened.
+    @ObservationIgnored private var secondBars = SecondBars()
+    @ObservationIgnored private var secondFlushScheduled = false
+
+    private func resetSecondBars() {
+        secondBars = SecondBars()
+        if interval.isLocal { candles = [] }
+    }
+
+    private func publishSecondBars() {
+        guard interval.isLocal else { return }
+        candles = secondBars.bars.map { Candle(t: $0.t, o: $0.o, h: $0.h, l: $0.l, c: $0.c, v: $0.v) }
+    }
+
+    private func scheduleSecondBarsFlush() {
+        guard !secondFlushScheduled else { return }
+        secondFlushScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: self?.batchDelay(250, saving: 1000) ?? .milliseconds(250))
+            guard let self else { return }
+            self.secondFlushScheduled = false
+            self.publishSecondBars()
+        }
+    }
+
     private func addTrades(_ new: [PublicTrade]) {
         var seen = Set(trades.map(\.tid))
         let fresh = new.reversed().filter { seen.insert($0.tid).inserted }
         guard !fresh.isEmpty else { return }
+        for t in fresh.reversed().sorted(by: { $0.time < $1.time }) {
+            secondBars.add(timeMs: t.time.timeIntervalSince1970 * 1000, px: t.px, sz: t.sz)
+        }
+        if interval.isLocal { scheduleSecondBarsFlush() }
         trades = Array((fresh + trades).prefix(500))
         if minTradeUsd > 0 {
             let big = fresh.filter { $0.px * $0.sz >= minTradeUsd }
@@ -729,6 +774,7 @@ final class AppModel {
         socket.unsubscribe(.map([("type", .str("bbo")), ("coin", .str(old))]))
         if let u = userAddress { socket.unsubscribe(.map([("type", .str("activeAssetData")), ("user", .str(u)), ("coin", .str(old))])) }
         book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; trades = []; bigTrades = []; candles = []; sourceCandles = []; candleHistoryEnd = ""; activeAsset = ActiveAssetData()
+        resetSecondBars()
         pendingPrice = nil
         subscribeCoin(selectedCoin)
         Task { await loadCandles() }
@@ -1171,8 +1217,9 @@ final class AppModel {
         guard let user = userAddress else { return }
         let now = UInt64(Date().timeIntervalSince1970 * 1000)
         let week: UInt64 = 7 * 24 * 3600 * 1000
+        let fundingSpan: UInt64 = 32 * 24 * 3600 * 1000     // the 30-day PnL history starts up to 31 days back
         async let f = tryInfo("userFills", [("user", .str(user)), ("aggregateByTime", .bool(true))])
-        async let fu = fetchRange("userFunding", user: user, startTime: Int64(now - 4 * week))
+        async let fu = fetchRange("userFunding", user: user, startTime: Int64(now - fundingSpan))
         async let l = fetchRange("userNonFundingLedgerUpdates", user: user, startTime: Int64(now - 52 * week))
         async let t = tryInfo("twapHistory", [("user", .str(user))])
         async let p = tryInfo("portfolio", [("user", .str(user))])
@@ -1197,10 +1244,29 @@ final class AppModel {
         if let staking {
             stakedHype = staking["delegated"].dbl + staking["undelegated"].dbl + staking["totalPendingWithdrawal"].dbl
         }
-        if let fills { self.fills = fills.array.map(Fill.init).sorted { $0.time > $1.time } }
+        // A refresh keeps the older entries already loaded, so what `historySince` promises stays true.
+        let sameUser = historyUser == user
+        if let fills {
+            var list = fills.array.map(Fill.init).sorted { $0.time > $1.time }
+            var since = Date.distantPast
+            if list.count >= Self.fillPage, let last = list.last {
+                if sameUser, self.fills.contains(where: { $0.time >= last.time }) {
+                    list += self.fills.filter { $0.time < last.time }
+                    since = historySince.fills
+                } else {
+                    since = last.time
+                    longHistory = nil
+                }
+            }
+            self.fills = list
+            historySince.fills = since
+        }
         if let funding {
             var seen = Set<String>()
-            fundingHistory = funding.map { FundingEntry($0) }.filter { seen.insert($0.id).inserted }.sorted { $0.time > $1.time }
+            let windowStart = Date(timeIntervalSince1970: Double(now - fundingSpan) / 1000)
+            let older = sameUser ? fundingHistory.filter { $0.time < windowStart } : []
+            fundingHistory = funding.map { FundingEntry($0) }.filter { seen.insert($0.id).inserted }.sorted { $0.time > $1.time } + older
+            if !sameUser { historySince.funding = windowStart }
         }
         if let ledger {
             let names = ledgerNames
@@ -1210,25 +1276,36 @@ final class AppModel {
         }
         if let twap { parseTwaps(twap) }
         if let portfolio { parsePortfolio(portfolio) }
+        if fills != nil, funding != nil, sliceFills != nil { historyUser = user }
     }
 
     /// History requests with a start time return a limited page (500 entries) starting from the OLDEST
     /// entry, so page forward until the present; otherwise recent funding / transfers are cut off.
-    private func fetchRange(_ type: String, user: String, startTime: Int64, maxPages: Int = 20) async -> [JSON]? {
+    /// `paced`: long loads for one screen. They leave the request limit to the rest of the app, and an error
+    /// gives nil instead of a part of the history.
+    func fetchRange(_ type: String, user: String, startTime: Int64, endTime: Int64? = nil, maxPages: Int = 20,
+                    extra: [(String, MP)] = [], paced: Bool = false) async -> [JSON]? {
         var out: [JSON] = []
         var start = startTime
-        for _ in 0..<maxPages {
-            guard let j = await tryInfo(type, [("user", .str(user)), ("startTime", .int(start))]) else {
-                return out.isEmpty ? nil : out
+        var complete = false
+        for n in 0..<maxPages {
+            if paced && n > 1 {
+                try? await Task.sleep(for: .seconds(4))
+                if Task.isCancelled { return nil }
+            }
+            var params: [(String, MP)] = [("user", .str(user)), ("startTime", .int(start))] + extra
+            if let endTime { params.append(("endTime", .int(endTime))) }
+            guard let j = await tryInfo(type, params) else {
+                return out.isEmpty || paced ? nil : out
             }
             let page = j.array
             out += page
-            guard page.count >= 500, let last = page.last?["time"].int64 else { break }
+            guard page.count >= 500, let last = page.last?["time"].int64 else { complete = true; break }
             // Entries can share a timestamp (several coins per funding hour): restart at the last time and
             // de-duplicate; step forward only if a whole page had the same time.
             start = last > start ? last : last + 1
         }
-        return out
+        return paced && !complete ? nil : out
     }
 
     private func tryInfo(_ type: String, _ extra: [(String, MP)]) async -> JSON? {
@@ -1279,6 +1356,7 @@ final class AppModel {
 
     func loadCandles() async {
         let coin = selectedCoin, iv = interval, net = network
+        if iv.isLocal { publishSecondBars(); updateFlow(); return }
         candlesLoading = true
         defer { candlesLoading = false }
         let end = Date().timeIntervalSince1970 * 1000
@@ -1318,7 +1396,7 @@ final class AppModel {
     func loadOlderCandles() async {
         let coin = selectedCoin, iv = interval
         let key = "\(coin)|\(iv.rawValue)"
-        guard !olderCandlesLoading, candleHistoryEnd != key, let first = candles.first else { return }
+        guard !iv.isLocal, !olderCandlesLoading, candleHistoryEnd != key, let first = candles.first else { return }
         olderCandlesLoading = true
         defer { olderCandlesLoading = false }
         let end = first.t - 1
@@ -1370,7 +1448,7 @@ final class AppModel {
             guard !new.isEmpty else { return }
             if energySaving { scheduleTradesFlush(new) } else { addTrades(new) }
         case "candle":
-            guard data["s"].str == selectedCoin, data["i"].str == interval.source.rawValue else { return }
+            guard !interval.isLocal, data["s"].str == selectedCoin, data["i"].str == interval.source.rawValue else { return }
             // One update per trade: batch them (4 per second) so the chart and indicators are not
             // recomputed on every trade.
             let c = Candle(data)

@@ -559,7 +559,7 @@ struct CandleChart: View {
                 // Time left until the current candle closes.
                 let close = closeTime?(last.t / 1000) ?? last.t / 1000 + intervalSeconds
                 let remaining = Int(close - now.timeIntervalSince1970)
-                if remaining > 0 && lastVisible {
+                if remaining > 0 && lastVisible && intervalSeconds >= 5 {
                     let text = remaining >= 3600 ? Fmt.countdown(remaining) : String(format: "%02d:%02d", remaining / 60, remaining % 60)
                     // Below the price tag, or above it near the bottom edge.
                     let ty = yy + 16 <= mainH - 7 ? yy + 16 : yy - 16
@@ -593,7 +593,7 @@ struct CandleChart: View {
         }
 
         // Time axis: labels on round boundaries (hours / days), at least ~70 pt apart, on the candle grid.
-        let units: [Double] = [60, 300, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800, 2_592_000]
+        let units: [Double] = [5, 10, 15, 30, 60, 300, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800, 2_592_000]
         let iv = max(intervalSeconds, 1)
         let unit = units.first { $0 >= iv && CGFloat($0 / iv) * spacing >= 70 } ?? max(iv, Double(Int(ceil(70 / spacing))) * iv)
         let barsPerLabel = max(1, Int((unit / iv).rounded()))
@@ -608,7 +608,7 @@ struct CandleChart: View {
             let day = cal.ordinality(of: .day, in: .era, for: date) ?? 0
             let showDay = unit >= 86400 || (prevDay != nil && prevDay != day) || cal.component(.hour, from: date) == 0 && cal.component(.minute, from: date) == 0
             prevDay = day
-            let text = showDay ? CandleChart.dayFormatter.string(from: date) : CandleChart.timeFormatter.string(from: date)
+            let text = showDay ? CandleChart.dayFormatter.string(from: date) : (unit < 60 ? Fmt.timeFmt : CandleChart.timeFormatter).string(from: date)
             ctx.draw(Text(text).font(.system(size: 9, weight: showDay && unit < 86400 ? .semibold : .regular)).foregroundColor(.hlMuted),
                      at: CGPoint(x: xx, y: size.height - timeH / 2))
         }
@@ -629,7 +629,8 @@ struct CandleChart: View {
             let lastIdx = candles.count - 1
             let ci = lastIdx - Int(((plotW - p.x) / spacing - rightOffset - 0.5).rounded())
             if candles.indices.contains(ci) {
-                let label = ctx.resolve(Text(Fmt.dateTime(Date(timeIntervalSince1970: candles[ci].t / 1000)))
+                let date = Date(timeIntervalSince1970: candles[ci].t / 1000)
+                let label = ctx.resolve(Text(intervalSeconds < 60 ? Fmt.time(date) : Fmt.dateTime(date))
                     .font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(.hlBg))
                 let w = label.measure(in: CGSize(width: 300, height: 20)).width + 10
                 let cx = min(max(p.x, w / 2), plotW - w / 2)

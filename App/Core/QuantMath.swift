@@ -41,6 +41,7 @@ enum QuantMath {
 
     /// Daily volatility (fraction) from candles of any interval: per-bar log-return σ × √(bars per day).
     static func dailyVol(_ candles: [Candle], interval: CandleInterval) -> Double? {
+        guard !interval.isLocal else { return nil }     // second-by-second noise says nothing about a day
         let closes = candles.suffix(200).map(\.c)
         guard closes.count > 20 else { return nil }
         var r: [Double] = []
@@ -75,7 +76,6 @@ enum QuantMath {
     // MARK: Performance (10.1–10.5)
 
     struct Performance {
-        let periods: Int
         let totalReturn: Double
         let annualReturn: Double
         let annualVol: Double
@@ -83,7 +83,6 @@ enum QuantMath {
         let sortino: Double?
         let maxDrawdown: Double
         let calmar: Double?
-        let winRate: Double
     }
 
     /// Statistics of the account's returns between history points: rₜ = ΔPnLₜ / account valueₜ₋₁, so
@@ -112,12 +111,11 @@ enum QuantMath {
         }
         let years = span / (365 * 86_400)
         let annual = equity > 0 ? pow(equity, 1 / max(years, 1e-6)) - 1 : -1
-        return Performance(periods: r.count, totalReturn: equity - 1, annualReturn: annual,
+        return Performance(totalReturn: equity - 1, annualReturn: annual,
                            annualVol: sd * perYear.squareRoot(),
                            sharpe: sd > 0 ? mean / sd * perYear.squareRoot() : nil,
                            sortino: downside > 0 ? mean / downside * perYear.squareRoot() : nil,
                            maxDrawdown: maxDD,
-                           calmar: maxDD > 0 ? annual / maxDD : nil,
-                           winRate: Double(r.filter { $0 > 0 }.count) / Double(r.count))
+                           calmar: maxDD > 0 ? annual / maxDD : nil)
     }
 }

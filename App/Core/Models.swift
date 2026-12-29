@@ -234,6 +234,8 @@ struct Fill: Identifiable, Hashable {
     let hash: String
     let crossed: Bool
     let cloid: String?
+    /// Signed position before the fill.
+    let startPosition: Double
     var id: String { "\(tid)-\(oid)-\(hash.suffix(8))" }
 
     init(_ j: JSON) {
@@ -251,7 +253,11 @@ struct Fill: Identifiable, Hashable {
         tid = j["tid"].int64 ?? 0
         hash = j["hash"].str
         crossed = j["crossed"].bool ?? false
+        startPosition = j["startPosition"].dbl
     }
+
+    /// Not spot ("@107", "PURR/USDC") and not an outcome market ("#12").
+    var isPerp: Bool { !coin.hasPrefix("@") && !coin.hasPrefix("#") && !coin.hasPrefix("+") && !coin.contains("/") }
 
     var dirTitle: String {
         switch dir {
@@ -485,10 +491,11 @@ struct PublicTrade: Identifiable, Hashable {
 }
 
 enum CandleInterval: String, CaseIterable, Identifiable, Codable {
-    case m1 = "1m", m3 = "3m", m5 = "5m", m15 = "15m", m30 = "30m", h1 = "1h", h2 = "2h", h4 = "4h", h8 = "8h", h12 = "12h", d1 = "1d", d3 = "3d", w1 = "1w", M1 = "1M"
+    case s1 = "1s", m1 = "1m", m3 = "3m", m5 = "5m", m15 = "15m", m30 = "30m", h1 = "1h", h2 = "2h", h4 = "4h", h8 = "8h", h12 = "12h", d1 = "1d", d3 = "3d", w1 = "1w", M1 = "1M"
     var id: String { rawValue }
     var seconds: Double {
         switch self {
+        case .s1: return 1
         case .m1: return 60
         case .m3: return 180
         case .m5: return 300
@@ -513,7 +520,10 @@ enum CandleInterval: String, CaseIterable, Identifiable, Codable {
     var isAggregated: Bool { self == .w1 || self == .M1 }
 
     /// Interval fetched and streamed from the exchange.
-    var source: CandleInterval { isAggregated ? .d1 : self }
+    var source: CandleInterval { isAggregated ? .d1 : isLocal ? .m1 : self }
+
+    /// Built here from the live trades: the exchange has no candles below a minute, so there is no history either.
+    var isLocal: Bool { self == .s1 }
 
     private static let utcCalendar: Calendar = {
         var c = Calendar(identifier: .gregorian)

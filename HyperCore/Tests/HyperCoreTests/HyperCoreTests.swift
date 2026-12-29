@@ -285,4 +285,47 @@ final class HyperCoreTests: XCTestCase {
         XCTAssertEqual(MarketFlow.align([], opens: [day], covered: 0...day), [nil])
         XCTAssertEqual(MarketFlow.align(bars, opens: [], covered: 0...day), [])
     }
+
+    // MARK: Closed trades and one-second candles
+
+    func testClosedTrades() {
+        func f(_ c: String, _ t: Double, _ start: Double, _ size: Double, _ pnl: Double, _ fee: Double) -> TradeFill {
+            TradeFill(coin: c, time: t, startPosition: start, size: size, closedPnl: pnl, fee: fee)
+        }
+        let trades = TradeStats.closedTrades([
+            f("A", 1, 0, 2, 0, 1), f("B", 2, 0, -1, 0, 0.5), f("A", 3, 2, -1, 10, 1),   // A: partly closed
+            f("A", 4, 1, -1, 5, 1),                                                        // A closed: 15 − 3
+            f("B", 5, -1, 3, -4, 0.5),                                                     // B turned to long: −4 − 1
+            f("B", 6, 2, -2, 3, 1),                                                        // B closed: 3 − 1
+            f("C", 7, 5, -5, -7, 1),                                                       // opened before the first fill
+            f("A", 8, 0, 1, 0, 1),                                                         // still open
+        ])
+        XCTAssertEqual(trades, [ClosedTrade(coin: "A", closedAt: 4, pnl: 12), ClosedTrade(coin: "B", closedAt: 5, pnl: -5),
+                                ClosedTrade(coin: "B", closedAt: 6, pnl: 2), ClosedTrade(coin: "C", closedAt: 7, pnl: -8)])
+        let s = TradeStats(trades)
+        XCTAssertEqual(s.count, 4); XCTAssertEqual(s.wins, 2); XCTAssertEqual(s.net, 1)
+        XCTAssertEqual(s.winRate, 0.5); XCTAssertEqual(s.averageWin, 7); XCTAssertEqual(s.averageLoss, 6.5)
+        XCTAssertEqual(try XCTUnwrap(s.profitFactor), 14.0 / 13.0, accuracy: 1e-12)
+        XCTAssertNil(TradeStats([]).winRate); XCTAssertNil(TradeStats([]).profitFactor)
+    }
+
+    func testSecondBars() {
+        var b = SecondBars(limit: 10)
+        b.add(timeMs: 1_200, px: 10, sz: 1)
+        b.add(timeMs: 1_900, px: 12, sz: 2)
+        b.add(timeMs: 4_000, px: 11, sz: 1)
+        XCTAssertEqual(b.bars, [.init(t: 1000, o: 10, h: 12, l: 10, c: 12, v: 3), .init(t: 2000, o: 12, h: 12, l: 12, c: 12, v: 0),
+                                .init(t: 3000, o: 12, h: 12, l: 12, c: 12, v: 0), .init(t: 4000, o: 11, h: 11, l: 11, c: 11, v: 1)])
+        // A late trade widens its own second and leaves the close alone.
+        b.add(timeMs: 1_500, px: 9, sz: 1)
+        XCTAssertEqual(b.bars[0], .init(t: 1000, o: 10, h: 12, l: 9, c: 12, v: 4))
+        b.add(timeMs: 500, px: 9, sz: 1)            // before the first candle: ignored
+        XCTAssertEqual(b.bars.count, 4)
+        for s in 5...20 { b.add(timeMs: Double(s) * 1000, px: 10, sz: 1) }
+        XCTAssertLessThanOrEqual(b.bars.count, 11)
+        XCTAssertEqual(b.bars.last?.t, 20_000)
+        // Nothing for longer than the whole buffer: starts over.
+        b.add(timeMs: 100_000, px: 10, sz: 1)
+        XCTAssertEqual(b.bars.count, 1)
+    }
 }

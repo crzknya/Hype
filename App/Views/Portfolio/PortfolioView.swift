@@ -1,5 +1,4 @@
 import SwiftUI
-import Charts
 import HyperCore
 
 /// Portfolio laid out like app.hyperliquid.xyz/portfolio: total equity, account type, the equity/PnL
@@ -15,6 +14,9 @@ struct PortfolioView: View {
     @State private var showEvm = false
     @State private var range: ChartRange = .month
     @State private var graph: Graph = .value
+    @State private var chartSelection: Date?
+    @State private var chartFullScreen = false
+    @State private var longHistoryFailed = false
 
     enum Tab: String, CaseIterable, Identifiable {
         case balances = "Balances", positions = "Positions", orders = "Orders", twap = "TWAP", fills = "Trades", history = "Order history", funding = "Funding", ledger = "Transfers"
@@ -163,92 +165,107 @@ struct PortfolioView: View {
     private var chartCard: some View {
         let r = model.portfolioRanges[range.rawValue]
         let pts: [(Date, Double)] = (graph == .value ? r?.accountValue : r?.pnl) ?? []
-        let first = pts.first?.1 ?? 0, last = pts.last?.1 ?? 0
         return Card {
-            HStack {
+            HStack(spacing: 8) {
                 Picker("", selection: $graph) {
                     ForEach(Graph.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented).fixedSize()
-                Spacer()
+                Spacer(minLength: 0)
                 Menu {
                     Picker("", selection: $range) { ForEach(ChartRange.allCases) { Text($0.title).tag($0) } }
                 } label: {
                     HStack(spacing: 3) { Text(range.title); Image(systemName: "chevron.down").font(.caption2) }
-                        .font(.caption.bold()).foregroundStyle(Color.hlAccent)
+                        .font(.subheadline.bold()).foregroundStyle(Color.hlAccent)
                 }
+                Button { chartFullScreen = true } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 32, height: 28)
+                        .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 6))
+                        .foregroundStyle(Color.hlAccent)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("Full screen"))
             }
             if pts.count > 1 {
-                Chart {
-                    ForEach(Array(pts.enumerated()), id: \.offset) { _, p in
-                        LineMark(x: .value(L("Date"), p.0), y: .value("USD", p.1))
-                            .foregroundStyle(last >= first ? Color.hlGreen : Color.hlRed)
-                            .interpolationMethod(.monotone)
-                    }
-                }
-                .chartYScale(domain: .automatic(includesZero: false))
-                .chartXAxis {
-                    AxisMarks(values: .automatic(desiredCount: 4)) { _ in AxisValueLabel(format: axisFormat) }
-                }
-                // Dollar amounts as $5M / -$10M instead of the default 5,0E6.
-                .chartYAxis {
-                    AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { v in
-                        AxisGridLine()
-                        AxisValueLabel {
-                            if let d = v.as(Double.self) { Text(Fmt.compactUsd(d)).font(.system(size: 9, design: .monospaced)) }
-                        }
-                    }
-                }
-                .frame(height: 120)
+                EquityReadout(points: pts, isPnl: graph == .pnl, rangeTitle: range.title, selection: chartSelection)
+                EquityChart(points: pts, isPnl: graph == .pnl, intraday: range == .day, selection: $chartSelection)
+                    .frame(height: 190)
             } else {
                 Text(L("No history yet")).font(.caption).foregroundStyle(Color.hlMuted)
                     .frame(maxWidth: .infinity, minHeight: 60)
             }
-            if let r {
-                HStack(spacing: 12) {
-                    Stat(title: L("PnL"), value: Fmt.signedUsd(r.pnlChange), color: Color.pnl(r.pnlChange))
-                    Stat(title: L("Volume"), value: Fmt.usd(r.volume))
-                }
+            RangeTotals(rangeId: range.rawValue)
+            if r != nil {
+                Text(L("PnL already includes fees and funding.")).font(.system(size: 10)).foregroundStyle(Color.hlMuted)
             }
+            if let note = historyNote { Text(note).font(.system(size: 10)).foregroundStyle(.orange) }
         }
+        .onChange(of: range) { chartSelection = nil }
+        .onChange(of: graph) { chartSelection = nil }
+        // Long ranges need more history than the app keeps; loaded only when one is opened.
+        .task(id: "\(range.rawValue)|\(model.historyUser ?? "")") {
+            longHistoryFailed = false
+            let ok = await model.loadLongHistory(since: model.rangeStart(range.rawValue))
+            if !Task.isCancelled { longHistoryFailed = !ok }
+        }
+        .fullScreenCover(isPresented: $chartFullScreen) { EquityChartScreen(range: $range, graph: $graph) }
     }
 
-    /// Sharpe / Sortino / drawdown / Calmar of the selected range (returns net of deposits and withdrawals).
+    /// Fees and trades can be counted only from the fills the exchange still provides.
+    private var historyNote: String? {
+        if longHistoryFailed { return L("Older fees and trades could not be loaded. Reopen this range to try again.") }
+        guard let r = model.portfolioRanges[range.rawValue], r.volume > 0,
+              let s = model.rangeStats(since: model.rangeStart(range.rawValue)) else { return nil }
+        let share = s.volume / r.volume
+        return share < 0.97 ? L("Fees and trades cover {0} of the volume: the exchange no longer provides the rest.", Fmt.pct(share, 0, signed: false)) : nil
+    }
+
+    /// Finished trades, then return and risk figures of the selected range.
     @ViewBuilder
     private var performanceCard: some View {
-        if let r = model.portfolioRanges[range.rawValue],
-           let perf = QuantMath.performance(accountValue: r.accountValue, pnl: r.pnl) {
+        if let r = model.portfolioRanges[range.rawValue] {
+            let trades = model.rangeStats(since: model.rangeStart(range.rawValue))?.trades
+            let perf = QuantMath.performance(accountValue: r.accountValue, pnl: r.pnl)
             Card {
                 HStack {
-                    Text(L("Performance · {0}", range.title)).font(.caption.bold())
+                    Text(L("Performance · {0}", range.title)).font(.subheadline.bold())
                     Spacer()
-                    Text(L("{0} periods", perf.periods)).font(.caption2).foregroundStyle(Color.hlMuted)
+                    if let trades { Text(L("Closed trades: {0}", trades.count)).font(.caption).foregroundStyle(Color.hlMuted) }
                 }
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     GridRow {
-                        Stat(title: L("Return"), value: Fmt.pct(perf.totalReturn, 2), color: Color.pnl(perf.totalReturn))
-                        Stat(title: L("Max drawdown"), value: Fmt.pct(-perf.maxDrawdown, 2), color: .hlRed)
-                        Stat(title: L("Win periods"), value: Fmt.pct(perf.winRate, 0, signed: false))
+                        Stat(title: L("Win rate"), value: trades?.winRate.map { Fmt.pct($0, 0, signed: false) } ?? "—")
+                        Stat(title: L("Won / lost"), value: trades.map { "\($0.wins) / \($0.losses)" } ?? "—")
+                        Stat(title: L("Profit factor"), value: trades?.profitFactor.map { Fmt.num($0, 2) } ?? "—",
+                             color: (trades?.profitFactor).map { $0 >= 1 ? Color.hlGreen : .hlRed } ?? .primary)
                     }
                     GridRow {
-                        Stat(title: "Sharpe", value: perf.sharpe.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.sharpe ?? 0))
-                        Stat(title: "Sortino", value: perf.sortino.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.sortino ?? 0))
-                        Stat(title: "Calmar", value: perf.calmar.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.calmar ?? 0))
-                    }
-                    GridRow {
-                        Stat(title: L("Volatility (ann.)"), value: Fmt.pct(perf.annualVol, 1, signed: false))
-                        Stat(title: L("Return (ann.)"), value: abs(perf.annualReturn) < 100 ? Fmt.pct(perf.annualReturn, 1) : "—",
-                             color: Color.pnl(perf.annualReturn))
+                        Stat(title: L("Average win"), value: trades?.averageWin.map { Fmt.signedUsd($0) } ?? "—", color: .hlGreen)
+                        Stat(title: L("Average loss"), value: trades?.averageLoss.map { Fmt.signedUsd(-$0) } ?? "—", color: .hlRed)
+                        Stat(title: L("Trades total"), value: trades.map { Fmt.signedUsd($0.net) } ?? "—", color: Color.pnl(trades?.net ?? 0))
                     }
                 }
-                Text(L("Returns between history points, net of deposits and withdrawals; Sharpe and Sortino annualized, no risk-free rate. Short ranges give noisy numbers."))
-                    .font(.system(size: 9)).foregroundStyle(Color.hlMuted)
+                if let perf {
+                    Divider().overlay(Color.hlMuted.opacity(0.2))
+                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                        GridRow {
+                            Stat(title: L("Return"), value: Fmt.pct(perf.totalReturn, 2), color: Color.pnl(perf.totalReturn))
+                            Stat(title: L("Max drawdown"), value: Fmt.pct(-perf.maxDrawdown, 2), color: .hlRed)
+                            Stat(title: L("Volatility (ann.)"), value: Fmt.pct(perf.annualVol, 1, signed: false))
+                        }
+                        GridRow {
+                            Stat(title: "Sharpe", value: perf.sharpe.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.sharpe ?? 0))
+                            Stat(title: "Sortino", value: perf.sortino.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.sortino ?? 0))
+                            Stat(title: "Calmar", value: perf.calmar.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.calmar ?? 0))
+                        }
+                    }
+                }
+                Text(L("Trades: positions closed completely in this period, after fees, without funding. The lower block follows the account value (open positions too), net of deposits and withdrawals; on short ranges its ratios are noisy."))
+                    .font(.system(size: 10)).foregroundStyle(Color.hlMuted)
             }
         }
-    }
-
-    private var axisFormat: Date.FormatStyle {
-        range == .day ? .dateTime.hour().minute() : .dateTime.day().month()
     }
 
     // MARK: Actions
@@ -611,11 +628,12 @@ struct FundingSection: View {
     /// Only this market's payments (trade screen), or all.
     var coin: String? = nil
     var body: some View {
-        let list = coin.map { c in model.fundingHistory.filter { $0.coin == c } } ?? model.fundingHistory
+        let since = Date().addingTimeInterval(-30 * 86_400)
+        let list = model.fundingHistory.filter { $0.time >= since && (coin == nil || $0.coin == coin) }
         let total = list.reduce(0) { $0 + $1.usdc }
         VStack(spacing: 8) {
             Card {
-                Stat(title: L("Funding, 4 weeks"), value: Fmt.signedUsd(total, 4), color: Color.pnl(total))
+                Stat(title: L("Funding, 30 days"), value: Fmt.signedUsd(total, 4), color: Color.pnl(total))
             }
             if list.isEmpty { EmptyState(text: L("No funding payments")) }
             ForEach(list.prefix(200)) { f in

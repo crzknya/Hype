@@ -26,6 +26,13 @@ struct PriceChartView: View {
                         showLastPriceLine: model.chartLineSettings.lastPrice)
                 .id("\(market.id)-\(model.interval.rawValue)")
             if model.candlesLoading && model.candles.isEmpty { ProgressView() }
+            if model.interval.isLocal && model.candles.count < 30 {
+                Text(L("1s candles are built from live trades, so the chart starts from now and grows while the app is open."))
+                    .font(.caption).foregroundStyle(Color.hlMuted)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 60)
+                    .allowsHitTesting(false)
+            }
             DrawingOverlay(coin: market.id)
         }
         .onChange(of: market.id) { _, _ in model.selectedDrawingId = nil }

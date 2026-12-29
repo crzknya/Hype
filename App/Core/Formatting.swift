@@ -72,6 +72,15 @@ enum Fmt {
 
     static func compactUsd(_ x: Double) -> String { (x < 0 ? "-$" : "$") + compact(abs(x)) }
 
+    /// Chart axis: "$0", "$500", "$1.5K", "-$2M" — no digits that say nothing.
+    static func axisUsd(_ x: Double) -> String {
+        let a = abs(x)
+        let (div, unit): (Double, String) = a >= 1e9 ? (1e9, "B") : a >= 1e6 ? (1e6, "M") : a >= 1e3 ? (1e3, "K") : (1, "")
+        let v = a / div
+        let digits = (0...2).first { abs((v * pow(10, Double($0))).rounded() - v * pow(10, Double($0))) < 1e-6 } ?? 2
+        return (x < 0 && v > 0 ? "-$" : "$") + num(v, digits) + unit
+    }
+
     static let timeFmt: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"

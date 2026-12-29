@@ -280,16 +280,25 @@ struct UnderlineTabs<ID: Hashable>: View {
     let items: [Item]
     @Binding var selection: ID
     var spacing: CGFloat = 18
+    /// Spread the tabs over the whole width when they fit.
+    var fill = false
     @Namespace private var underline
+    @State private var width: CGFloat = 0
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: spacing) {
-                    ForEach(items, id: \.id) { item in tab(item).id(item.id) }
+                HStack(spacing: fill ? 0 : spacing) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                        if fill && i > 0 { Spacer(minLength: spacing) }
+                        tab(item).id(item.id)
+                    }
                 }
                 .padding(.horizontal, 4)
+                .frame(minWidth: fill ? width : nil)
             }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .onChange(of: selection) { _, new in
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(new, anchor: .center) }
             }

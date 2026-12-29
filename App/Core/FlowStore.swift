@@ -162,7 +162,7 @@ extension AppModel {
     /// Keeps the data of the shown Liquidations / CVD indicators up to date.
     func updateFlow() {
         let sources = Set(indicators.filter(\.visible).compactMap(\.kind.flowSource))
-        guard !sources.isEmpty, network.isMainnet, tab == .trade, !isBackgrounded, let first = candles.first,
+        guard !sources.isEmpty, network.isMainnet, !interval.isLocal, tab == .trade, !isBackgrounded, let first = candles.first,
               // A spot key ("@107") says nothing about the coin until the market list is loaded.
               selectedMarket != nil || !selectedCoin.hasPrefix("@") else { flow.update(nil); return }
         flow.update(FlowStore.Request(coin: selectedCoin, base: flowBase, barMs: interval.flowBarMs, from: first.t,
@@ -179,6 +179,7 @@ extension AppModel {
     /// Input of a flow indicator: a value per candle, or why there is none.
     func flowInput(_ source: MarketFlow.Source) -> FlowInput {
         guard network.isMainnet else { return .note(L("No data for this market")) }
+        guard !interval.isLocal else { return .note(L("Not available on this timeframe")) }
         switch flow.result(source, coin: selectedCoin, barMs: interval.flowBarMs) {
         case .loading: return .note(L("Loading…"))
         case .unsupported: return .note(L("No data for this market"))

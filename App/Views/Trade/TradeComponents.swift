@@ -20,7 +20,7 @@ struct MarketDataTabs: View {
                     .init(id: Tab.orders, title: L("Orders"), count: model.openOrders.count),
                     .init(id: Tab.fills, title: L("Fills")),
                     .init(id: Tab.funding, title: L("Funding")),
-                ], selection: $tab, spacing: 16)
+                ], selection: $tab, spacing: 12, fill: true)
             switch tab {
             case .book: SideBySideBook(market: market, onExpand: { onExpand(0) })
             case .trades:
