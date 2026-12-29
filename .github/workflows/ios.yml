@@ -11,8 +11,8 @@ concurrency:
 
 jobs:
   core-tests:
-    # macos-26 runners were unavailable (jobs cancelled after 15 min in the queue): macos-15 with Xcode 26.
-    runs-on: macos-15
+    # GitHub is short of arm64 Macs: jobs were cancelled after 15 min in the queue. Intel ones have their own queue.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode 26
@@ -28,7 +28,7 @@ jobs:
         run: swift test
 
   build-ipa:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     needs: core-tests
     steps:
       - uses: actions/checkout@v4
