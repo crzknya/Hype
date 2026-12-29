@@ -44,14 +44,14 @@ struct TransferSheet: View {
                     Section {
                         Label(L("You are trading as a sub-account. Switch back to the master account for withdrawals, sends and transfers; move funds with Sub-accounts → Transfer."),
                               systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(.orange)
+                            .font(.caption).foregroundStyle(Color.hlOrange)
                     }
                 }
                 if kind != .deposit && !(model.account?.kind.canTransfer ?? false) {
                     Section {
                         Label(L("This operation is signed by the main wallet. An API wallet can only trade. Add an account with a private key or do it on app.hyperliquid.xyz."),
                               systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(.orange)
+                            .font(.caption).foregroundStyle(Color.hlOrange)
                     }
                 }
             }

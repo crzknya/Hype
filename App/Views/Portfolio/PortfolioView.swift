@@ -48,7 +48,8 @@ struct PortfolioView: View {
                 VStack(spacing: 12) {
                     if model.account == nil {
                         EmptyState(text: L("No account connected.\nAdd an API wallet or a watch address in Settings."), icon: "person.crop.circle.badge.plus")
-                        Button(L("Open Settings")) { model.tab = .settings }.buttonStyle(.borderedProminent).tint(.hlAccent)
+                        Button { model.tab = .settings } label: { Text(L("Open Settings")).foregroundStyle(Color.hlOnAccent) }
+                            .buttonStyle(.borderedProminent).tint(.hlAccent)
                     } else {
                         summaryCard
                         chartCard
@@ -127,7 +128,7 @@ struct PortfolioView: View {
                     Stat(title: L("Positions"), value: Fmt.compactUsd(model.positionsNotional))
                     Stat(title: L("Leverage"), value: Fmt.num(model.accountLeverage, 2) + "x")
                     Stat(title: L("Margin ratio"), value: Fmt.pct(ratio, 1, signed: false),
-                         color: ratio > 0.8 ? .hlRed : ratio > 0.5 ? .orange : .hlGreen)
+                         color: ratio > 0.8 ? .hlRed : ratio > 0.5 ? Color.hlOrange : .hlGreen)
                 }
             }
             if model.vaultEquity > 0 || model.stakedHype > 0 {
@@ -200,7 +201,7 @@ struct PortfolioView: View {
             if r != nil {
                 Text(L("PnL already includes fees and funding.")).font(.system(size: 10)).foregroundStyle(Color.hlMuted)
             }
-            if let note = historyNote { Text(note).font(.system(size: 10)).foregroundStyle(.orange) }
+            if let note = historyNote { Text(note).font(.system(size: 10)).foregroundStyle(Color.hlOrange) }
         }
         .onChange(of: range) { chartSelection = nil }
         .onChange(of: graph) { chartSelection = nil }
@@ -551,7 +552,7 @@ struct AccountTypeSheet: View {
                 } footer: {
                     if !(model.account?.kind.canTransfer ?? false) {
                         Text(L("Changing the account type is signed by the main wallet. An API wallet cannot do it."))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.hlOrange)
                     }
                 }
                 Section {
@@ -740,7 +741,7 @@ struct HistoryOrderRow: View {
         case "filled": return .hlGreen
         case "open", "triggered": return .hlAccent
         case "canceled": return .hlMuted
-        default: return .orange
+        default: return Color.hlOrange
         }
     }
 }

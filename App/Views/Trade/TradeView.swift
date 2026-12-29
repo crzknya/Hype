@@ -69,8 +69,8 @@ struct TradeView: View {
                         HStack(spacing: 4) {
                             Text(model.selectedMarket?.name ?? model.selectedCoin).font(.headline)
                             if let m = model.selectedMarket, !m.isSpot { Badge(text: "\(m.maxLeverage)x") }
-                            if let m = model.selectedMarket, m.isSpot { Badge(text: "SPOT", color: .orange) }
-                            if let m = model.selectedMarket, m.isHip3 { Badge(text: m.dex, color: .orange) }
+                            if let m = model.selectedMarket, m.isSpot { Badge(text: "SPOT", color: Color.hlOrange) }
+                            if let m = model.selectedMarket, m.isHip3 { Badge(text: m.dex, color: Color.hlOrange) }
                             Image(systemName: "chevron.down").font(.caption)
                         }
                         .foregroundStyle(.primary)
@@ -79,7 +79,7 @@ struct TradeView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { model.toggleFavorite(model.selectedCoin) } label: {
                         Image(systemName: model.favorites.contains(model.selectedCoin) ? "star.fill" : "star")
-                            .foregroundStyle(model.favorites.contains(model.selectedCoin) ? .yellow : Color.hlMuted)
+                            .foregroundStyle(model.favorites.contains(model.selectedCoin) ? Color.hlYellow : Color.hlMuted)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -335,7 +335,7 @@ extension AppModel {
                                        label: label("\(p.isLong ? L("Long") : L("Short")) \(Fmt.num(p.size, m.szDecimals)) · \(Fmt.signedUsd(p.unrealizedPnl))")))
             }
             if s.liquidation, let liq = p.liquidationPx {
-                lines.append(PriceLine(price: liq, color: .orange, label: label(L("Liquidation"))))
+                lines.append(PriceLine(price: liq, color: Color.hlOrange, label: label(L("Liquidation"))))
             }
         }
         if s.orders {
@@ -347,7 +347,7 @@ extension AppModel {
         }
         if s.alerts {
             for a in alerts where a.coin == m.id {
-                lines.append(PriceLine(price: a.price, color: .yellow,
+                lines.append(PriceLine(price: a.price, color: Color.hlYellow,
                                        label: label(s.alertPrices ? "🔔 \(Fmt.price(a.price))" : "🔔"),
                                        onAxis: s.alertPrices))
             }

@@ -55,7 +55,7 @@ struct MarketsView: View {
                         ConnectionDot(connected: model.wsConnected)
                         // Only flag the test network; on mainnet the connection dot is enough.
                         if !model.network.isMainnet {
-                            Text(model.network.title).font(.caption).foregroundStyle(.orange)
+                            Text(model.network.title).font(.caption).foregroundStyle(Color.hlOrange)
                                 .lineLimit(1).fixedSize()
                         }
                     }
@@ -158,7 +158,7 @@ struct MarketList: View {
                         Button { model.toggleFavorite(m.id) } label: {
                             Image(systemName: model.favorites.contains(m.id) ? "star.slash" : "star")
                         }
-                        .tint(.yellow)
+                        .tint(Color.hlYellow)
                     }
             }
             if markets.isEmpty && model.metaLoaded {
@@ -181,14 +181,14 @@ struct MarketRow: View {
             Button { model.toggleFavorite(market.id) } label: {
                 Image(systemName: model.favorites.contains(market.id) ? "star.fill" : "star")
                     .font(.caption)
-                    .foregroundStyle(model.favorites.contains(market.id) ? .yellow : Color.hlMuted)
+                    .foregroundStyle(model.favorites.contains(market.id) ? Color.hlYellow : Color.hlMuted)
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text(market.name).font(.system(size: 15, weight: .semibold))
                     if !market.isSpot { Badge(text: "\(market.maxLeverage)x") }
-                    if market.isHip3 { Badge(text: market.dex, color: .orange) }
+                    if market.isHip3 { Badge(text: market.dex, color: Color.hlOrange) }
                 }
                 HStack(spacing: 6) {
                     Text(Fmt.compactUsd(market.dayNtlVlm)).font(.caption2).foregroundStyle(Color.hlMuted)

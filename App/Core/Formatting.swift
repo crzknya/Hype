@@ -173,47 +173,113 @@ enum Fmt {
 /// Visual themes. Classic is the original Hyperliquid-like look; Neon is a purple/cyan
 /// glassy style (inspired by Straddle).
 enum AppTheme: String, CaseIterable, Identifiable, Codable {
-    case classic, neon, light
+    case classic, neon, graphite, ocean, amber, black, light
     var id: String { rawValue }
     var title: String {
         switch self {
         case .classic: return L("Classic")
         case .neon: return L("Neon")
+        case .graphite: return L("Graphite")
+        case .ocean: return L("Ocean")
+        case .amber: return L("Amber")
+        case .black: return L("Black")
         case .light: return L("Light")
         }
     }
     var isDark: Bool { self != .light }
 
-    /// Read by the color palette below; set from AppModel.theme.
-    static var current: AppTheme = AppTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .classic
+    /// Read by the colors below; set from AppModel.theme.
+    static var current: AppTheme = AppTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .classic {
+        didSet { colors = current.palette }
+    }
+    fileprivate static var colors: ThemePalette = current.palette
 
+    var palette: ThemePalette { ThemePalette.of(self) }
     var cardRadius: CGFloat { self == .neon ? 18 : 12 }
+    /// Card outline strength; Classic has none.
+    var outline: Double {
+        switch self {
+        case .classic: return 0
+        case .light: return 0.16
+        case .black: return 0.13
+        default: return 0.07
+        }
+    }
 }
 
-extension Color {
-    private static var theme: AppTheme { AppTheme.current }
+/// Text and price colors keep a contrast of at least 4.5:1 on cards (muted text on the darker fields too),
+/// except the original Classic and Neon colors.
+struct ThemePalette {
+    let bg, card, card2, green, red, accent, accent2, muted: Color
+    var ink = Color.white
+    var onAccent = Color.black
+    var orange = Color.orange
+    var yellow = Color.yellow
 
-    private static func pick(_ classic: Color, _ neon: Color, _ light: Color) -> Color {
-        switch theme {
+    static func of(_ t: AppTheme) -> ThemePalette {
+        switch t {
         case .classic: return classic
         case .neon: return neon
+        case .graphite: return graphite
+        case .ocean: return ocean
+        case .amber: return amber
+        case .black: return black
         case .light: return light
         }
     }
 
-    static var hlGreen: Color { pick(Color(red: 0.16, green: 0.83, blue: 0.62), Color(red: 0.20, green: 0.90, blue: 0.68), Color(red: 0.0, green: 0.60, blue: 0.43)) }
-    static var hlRed: Color { pick(Color(red: 0.94, green: 0.29, blue: 0.36), Color(red: 1.0, green: 0.35, blue: 0.48), Color(red: 0.85, green: 0.17, blue: 0.27)) }
-    static var hlAccent: Color { pick(Color(red: 0.34, green: 0.92, blue: 0.80), Color(red: 0.62, green: 0.30, blue: 1.0), Color(red: 0.0, green: 0.55, blue: 0.50)) }
+    private static let classic = ThemePalette(
+        bg: Color(hex: 0x0A1417), card: Color(hex: 0x142124), card2: Color(hex: 0x1C2B2E),
+        green: Color(hex: 0x29D49E), red: Color(hex: 0xF04A5C), accent: Color(hex: 0x57EBCC), accent2: Color(hex: 0x57EBCC),
+        muted: Color(hex: 0x8C8C8C))
+    private static let neon = ThemePalette(
+        bg: Color(hex: 0x06060B), card: Color(hex: 0x13121C), card2: Color(hex: 0x1C1A26),
+        green: Color(hex: 0x33E6AD), red: Color(hex: 0xFF597A), accent: Color(hex: 0x9E4DFF), accent2: Color(hex: 0x24DEF5),
+        muted: Color.white.opacity(0.62))
+    private static let graphite = ThemePalette(
+        bg: Color(hex: 0x16181D), card: Color(hex: 0x1F2228), card2: Color(hex: 0x2C3038),
+        green: Color(hex: 0x2EBDA5), red: Color(hex: 0xF7605D), accent: Color(hex: 0xB3A1FF), accent2: Color(hex: 0xB3A1FF),
+        muted: Color(hex: 0x9DA3AE))
+    private static let ocean = ThemePalette(
+        bg: Color(hex: 0x071426), card: Color(hex: 0x0E2038), card2: Color(hex: 0x17304F),
+        green: Color(hex: 0x2FD6A0), red: Color(hex: 0xFF6470), accent: Color(hex: 0x38C6F4), accent2: Color(hex: 0x38C6F4),
+        muted: Color(hex: 0x8FA6C0))
+    private static let amber = ThemePalette(
+        bg: Color(hex: 0x0B0E11), card: Color(hex: 0x181C22), card2: Color(hex: 0x252B33),
+        green: Color(hex: 0x10CE84), red: Color(hex: 0xF8566B), accent: Color(hex: 0xF3BC1B), accent2: Color(hex: 0xF3BC1B),
+        muted: Color(hex: 0x929AA5))
+    private static let black = ThemePalette(
+        bg: Color(hex: 0x000000), card: Color(hex: 0x0E0E10), card2: Color(hex: 0x1E1E21),
+        green: Color(hex: 0x2EDB8A), red: Color(hex: 0xFF5063), accent: Color(hex: 0x4C9DFF), accent2: Color(hex: 0x4C9DFF),
+        muted: Color(hex: 0x9A9AA0))
+    private static let light = ThemePalette(
+        bg: Color(hex: 0xE4E9EE), card: Color(hex: 0xFFFFFF), card2: Color(hex: 0xDCE3E9),
+        green: Color(hex: 0x007A54), red: Color(hex: 0xC4122D), accent: Color(hex: 0x00697A), accent2: Color(hex: 0x00697A),
+        muted: Color(hex: 0x474F57),
+        ink: Color(hex: 0x0A0D10), onAccent: .white, orange: Color(hex: 0xA34A00), yellow: Color(hex: 0x8A6100))
+}
+
+extension Color {
+    fileprivate init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+
+    static var hlGreen: Color { AppTheme.colors.green }
+    static var hlRed: Color { AppTheme.colors.red }
+    static var hlAccent: Color { AppTheme.colors.accent }
     /// Secondary accent (cyan in Neon).
-    static var hlAccent2: Color { pick(Color(red: 0.34, green: 0.92, blue: 0.80), Color(red: 0.14, green: 0.87, blue: 0.96), Color(red: 0.0, green: 0.55, blue: 0.50)) }
-    static var hlBg: Color { pick(Color(red: 0.04, green: 0.08, blue: 0.09), Color(red: 0.025, green: 0.025, blue: 0.045), Color(red: 0.95, green: 0.96, blue: 0.97)) }
-    static var hlCard: Color { pick(Color(red: 0.08, green: 0.13, blue: 0.14), Color(red: 0.075, green: 0.07, blue: 0.11), .white) }
-    static var hlCard2: Color { pick(Color(red: 0.11, green: 0.17, blue: 0.18), Color(red: 0.11, green: 0.10, blue: 0.15), Color(red: 0.91, green: 0.93, blue: 0.94)) }
-    static var hlMuted: Color { pick(Color(white: 0.55), Color.white.opacity(0.62), Color(white: 0.42)) }
+    static var hlAccent2: Color { AppTheme.colors.accent2 }
+    static var hlBg: Color { AppTheme.colors.bg }
+    static var hlCard: Color { AppTheme.colors.card }
+    static var hlCard2: Color { AppTheme.colors.card2 }
+    static var hlMuted: Color { AppTheme.colors.muted }
     /// Main ink: lines, crosshair and outlines (white on dark themes, near-black on light).
-    static var hlInk: Color { theme.isDark ? .white : Color(white: 0.08) }
+    static var hlInk: Color { AppTheme.colors.ink }
     /// Text on accent / green / red fills.
-    static var hlOnAccent: Color { theme == .light ? .white : .black }
+    static var hlOnAccent: Color { AppTheme.colors.onAccent }
+    /// Warnings and liquidation prices; the system orange and yellow are unreadable on white.
+    static var hlOrange: Color { AppTheme.colors.orange }
+    static var hlYellow: Color { AppTheme.colors.yellow }
 
     static func pnl(_ x: Double) -> Color { x > 0 ? .hlGreen : x < 0 ? .hlRed : .primary }
 }

@@ -157,7 +157,9 @@ struct IndicatorConfig: Identifiable, Codable, Hashable {
 }
 
 enum IndicatorPalette {
-    static let colors: [Color] = [
+    static var colors: [Color] { AppTheme.current.isDark ? dark : light }
+
+    private static let dark: [Color] = [
         Color(red: 0.98, green: 0.80, blue: 0.25),   // yellow
         Color(red: 0.36, green: 0.62, blue: 1.00),   // blue
         Color(red: 0.86, green: 0.45, blue: 0.95),   // purple
@@ -166,6 +168,17 @@ enum IndicatorPalette {
         Color(red: 0.95, green: 0.45, blue: 0.65),   // pink
         Color(red: 0.60, green: 0.90, blue: 0.45),   // lime
         Color.primary,                               // white (black in the light theme)
+    ]
+    /// The same hues, dark enough to be read on a white chart.
+    private static let light: [Color] = [
+        Color(red: 0.62, green: 0.44, blue: 0.00),
+        Color(red: 0.12, green: 0.40, blue: 0.84),
+        Color(red: 0.60, green: 0.18, blue: 0.71),
+        Color(red: 0.00, green: 0.47, blue: 0.56),
+        Color(red: 0.74, green: 0.33, blue: 0.00),
+        Color(red: 0.76, green: 0.18, blue: 0.40),
+        Color(red: 0.24, green: 0.52, blue: 0.07),
+        Color.primary,
     ]
     static func color(_ i: Int) -> Color { colors[((i % colors.count) + colors.count) % colors.count] }
 }

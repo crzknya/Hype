@@ -464,7 +464,7 @@ struct CandleChart: View {
         }
 
         // Grid + price axis on round levels (about one every 45 pt).
-        let gridColor = Color.hlInk.opacity(AppTheme.current.isDark ? 0.06 : 0.08)
+        let gridColor = Color.hlInk.opacity(AppTheme.current.isDark ? 0.06 : 0.13)
         let step = CandleChart.niceStep((hi - lo) / Double(max(2, mainH / 45)))
         let stepDec = step < 1 ? Int(ceil(-log10(step) - 1e-9)) : 0
         let labelDec = max(dec, min(stepDec, 8))
@@ -534,7 +534,7 @@ struct CandleChart: View {
             if l.onAxis, yy > 8, yy < mainH - 8 {
                 ctx.fill(Path(roundedRect: CGRect(x: plotW + 1, y: yy - 8, width: axisW - 2, height: 16), cornerRadius: 3),
                          with: .color(l.color.opacity(0.9)))
-                ctx.draw(Text(Fmt.price(l.price, decimals: dec)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(.black),
+                ctx.draw(Text(Fmt.price(l.price, decimals: dec)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(.hlOnAccent),
                          at: CGPoint(x: plotW + 4, y: yy), anchor: .leading)
             }
             guard !l.label.isEmpty else { continue }
@@ -1350,7 +1350,7 @@ extension CandleChart {
             let yy = yOf(price: price)
             guard yy > 0, yy < mainH else { return }
             axis.fill(Path(roundedRect: CGRect(x: plotW + 1, y: yy - 8, width: axisW - 2, height: 16), cornerRadius: 3), with: .color(color))
-            axis.draw(Text(Fmt.price(price, decimals: dec)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(.black),
+            axis.draw(Text(Fmt.price(price, decimals: dec)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(.hlOnAccent),
                       at: CGPoint(x: plotW + 4, y: yy), anchor: .leading)
         }
         switch d.kind {

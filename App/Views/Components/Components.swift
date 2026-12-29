@@ -52,7 +52,7 @@ struct ChangePill: View {
             .foregroundStyle(.white)
             .frame(minWidth: 72)
             .padding(.vertical, 5)
-            .background(value >= 0 ? Color.hlGreen.opacity(0.85) : Color.hlRed.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
+            .background((value >= 0 ? Color.hlGreen : Color.hlRed).opacity(AppTheme.current.isDark ? 0.85 : 1), in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -279,17 +279,17 @@ extension View {
 
 
 extension View {
-    /// Card surface: flat in Classic; larger radius with a hairline border in Neon; hairline and soft shadow in Light.
+    /// Card surface: flat in Classic, larger radius in Neon, a soft shadow in Light; a hairline border in all but Classic.
     func themedCard(_ fill: Color = .hlCard) -> some View {
         let r = AppTheme.current.cardRadius
         return self
             .background(fill, in: RoundedRectangle(cornerRadius: r, style: .continuous))
             .overlay {
-                if AppTheme.current != .classic {
-                    RoundedRectangle(cornerRadius: r, style: .continuous).stroke(Color.hlInk.opacity(0.07), lineWidth: 1)
+                if AppTheme.current.outline > 0 {
+                    RoundedRectangle(cornerRadius: r, style: .continuous).stroke(Color.hlInk.opacity(AppTheme.current.outline), lineWidth: 1)
                 }
             }
-            .shadow(color: AppTheme.current == .light ? Color.black.opacity(0.05) : .clear, radius: 6, y: 2)
+            .shadow(color: AppTheme.current == .light ? Color.black.opacity(0.08) : .clear, radius: 6, y: 2)
     }
 }
 

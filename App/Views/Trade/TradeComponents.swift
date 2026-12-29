@@ -221,7 +221,7 @@ struct BookAgeBadge: View {
         TimelineView(.periodic(from: .now, by: 1)) { t in
             let age = t.date.timeIntervalSince(model.bookReceivedAt)
             if model.bookReceivedAt != .distantPast && age > 3 {
-                Text("⚠ \(Int(age))s").font(.system(size: 10, weight: .semibold)).foregroundStyle(.orange)
+                Text("⚠ \(Int(age))s").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.hlOrange)
             }
         }
     }

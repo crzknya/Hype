@@ -107,6 +107,8 @@ final class AppModel {
     var theme: AppTheme = AppTheme.current {
         didSet { AppTheme.current = theme; save(); ThemeAppearance.apply() }
     }
+    /// Settings open again at the themes after a change: a new theme rebuilds the screens.
+    @ObservationIgnored var returnToAppearance = false
     var language: AppLanguage = Loc.lang { didSet { Loc.lang = language; save() } }
 
     // MARK: Market data
@@ -554,7 +556,7 @@ final class AppModel {
 
     func chartLayers() -> ChartLayers {
         let last = candles.last
-        let key = "\(candles.count)|\(candles.first?.t ?? 0)|\(last?.t ?? 0)|\(last?.c ?? 0)|\(last?.h ?? 0)|\(last?.l ?? 0)|\(last?.v ?? 0)|\(interval.rawValue)|\(indicators.hashValue)|\(flow.version)|\(selectedCoin)|\(network.rawValue)"
+        let key = "\(candles.count)|\(candles.first?.t ?? 0)|\(last?.t ?? 0)|\(last?.c ?? 0)|\(last?.h ?? 0)|\(last?.l ?? 0)|\(last?.v ?? 0)|\(interval.rawValue)|\(indicators.hashValue)|\(flow.version)|\(selectedCoin)|\(network.rawValue)|\(theme.rawValue)"
         if let c = layersCache, c.key == key { return c.layers }
         let layers = ChartLayers.build(candles, configs: indicators, interval: interval, flow: { flowInput($0) })
         layersCache = (key, layers)

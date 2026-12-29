@@ -124,7 +124,9 @@ struct ChartDrawing: Codable, Identifiable, Equatable {
         set { labelAlignment = newValue }
     }
 
-    static let palette: [Color] = [
+    static var palette: [Color] { AppTheme.current.isDark ? darkPalette : lightPalette }
+
+    private static let darkPalette: [Color] = [
         Color(red: 0.55, green: 0.48, blue: 1.0),    // violet
         Color(red: 0.25, green: 0.6, blue: 1.0),     // blue
         Color(red: 0.2, green: 0.85, blue: 0.85),    // cyan
@@ -133,6 +135,17 @@ struct ChartDrawing: Codable, Identifiable, Equatable {
         Color(red: 1.0, green: 0.6, blue: 0.2),      // orange
         Color(red: 1.0, green: 0.35, blue: 0.4),     // red
         Color(white: 0.9),                           // white
+    ]
+    /// The same hues for the light theme; "white" is black there.
+    private static let lightPalette: [Color] = [
+        Color(red: 0.36, green: 0.26, blue: 0.84),
+        Color(red: 0.08, green: 0.40, blue: 0.85),
+        Color(red: 0.00, green: 0.48, blue: 0.52),
+        Color(red: 0.10, green: 0.50, blue: 0.22),
+        Color(red: 0.58, green: 0.43, blue: 0.00),
+        Color(red: 0.73, green: 0.34, blue: 0.00),
+        Color(red: 0.79, green: 0.13, blue: 0.18),
+        Color(white: 0.15),
     ]
     var swiftColor: Color { Self.palette[min(max(color, 0), Self.palette.count - 1)] }
 

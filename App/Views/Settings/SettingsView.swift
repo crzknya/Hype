@@ -10,6 +10,20 @@ struct SettingsView: View {
     @State private var renewingAgent = false
 
     var body: some View {
+        ScrollViewReader { proxy in
+            screen.onAppear {
+                guard model.returnToAppearance else { return }
+                model.returnToAppearance = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    proxy.scrollTo("appearance", anchor: .center)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var screen: some View {
         @Bindable var model = model
         NavigationStack {
             Form {
@@ -70,11 +84,17 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                 }
 
-                Section(L("Theme")) {
-                    Picker(L("Theme"), selection: $model.theme) {
-                        ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
+                Section(L("Appearance")) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L("Theme"))
+                        ThemeGrid()
                     }
-                    .pickerStyle(.segmented)
+                    .padding(.vertical, 4)
+                    .id("appearance")
+                    Picker(L("Trade screen layout"), selection: $model.tradeLayout) {
+                        ForEach(TradeLayout.allCases) { Text($0.title).tag($0) }
+                    }
+                    Text(model.tradeLayout.help).font(.caption).foregroundStyle(Color.hlMuted)
                 }
 
                 Section(L("Network")) {
@@ -110,10 +130,6 @@ struct SettingsView: View {
                         Text(L("Market order slippage: {0}", Fmt.pct(model.slippage, 1, signed: false)))
                         Slider(value: $model.slippage, in: 0.001...0.1, step: 0.001)
                     }
-                    Picker(L("Trade screen layout"), selection: $model.tradeLayout) {
-                        ForEach(TradeLayout.allCases) { Text($0.title).tag($0) }
-                    }
-                    Text(model.tradeLayout.help).font(.caption).foregroundStyle(Color.hlMuted)
                     Toggle(L("Confirm orders"), isOn: $model.confirmOrders)
                     Toggle(L("Haptics"), isOn: $model.haptics)
                     Toggle(L("Fill notifications"), isOn: $model.fillToasts)
@@ -243,7 +259,7 @@ struct AddAccountView: View {
                 }
 
                 if let warning {
-                    Section { Text(warning).font(.caption).foregroundStyle(.orange) }
+                    Section { Text(warning).font(.caption).foregroundStyle(Color.hlOrange) }
                 }
 
                 Section {
@@ -505,5 +521,54 @@ struct PerfDetails: View {
         .font(.caption)
         .onAppear { perf.start() }
         .onDisappear { perf.stop() }
+    }
+}
+
+/// Themes as small previews: background, card, a few candles and the accent color.
+struct ThemeGrid: View {
+    @Environment(AppModel.self) private var model
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 10) {
+            ForEach(AppTheme.allCases) { t in
+                Button {
+                    guard t != model.theme else { return }
+                    model.returnToAppearance = true
+                    model.theme = t
+                } label: {
+                    VStack(spacing: 5) {
+                        preview(t.palette, selected: t == model.theme)
+                        Text(t.title)
+                            .font(.system(size: 11, weight: t == model.theme ? .semibold : .regular))
+                            .foregroundStyle(t == model.theme ? Color.hlAccent : Color.primary)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t.title)
+                .accessibilityAddTraits(t == model.theme ? .isSelected : [])
+            }
+        }
+    }
+
+    private func preview(_ c: ThemePalette, selected: Bool) -> some View {
+        VStack(spacing: 5) {
+            HStack(alignment: .bottom, spacing: 4) {
+                ForEach(Array([12.0, 18, 10, 22].enumerated()), id: \.offset) { i, h in
+                    RoundedRectangle(cornerRadius: 1).fill(i == 0 || i == 2 ? c.red : c.green).frame(width: 5, height: h)
+                }
+            }
+            .frame(maxWidth: .infinity).frame(height: 30)
+            .background(c.card, in: RoundedRectangle(cornerRadius: 5))
+            Capsule().fill(c.accent).frame(height: 6)
+        }
+        .padding(6)
+        .background(c.bg, in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(selected ? Color.hlAccent : Color.hlMuted.opacity(0.35), lineWidth: selected ? 2 : 1)
+        }
     }
 }

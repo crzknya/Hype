@@ -147,14 +147,14 @@ struct OrderFormView: View {
             HStack(spacing: 3) {
                 Text("\(currentLeverage)x").font(.system(size: 13, weight: .bold, design: .monospaced))
                 Text("· \(cross ? "C" : "I")").font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(cross ? Color.hlMuted : Color.orange)
+                    .foregroundStyle(cross ? Color.hlMuted : Color.hlOrange)
             }
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 9).frame(height: 34)
             .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 8))
             .overlay {
-                if !cross { RoundedRectangle(cornerRadius: 8).stroke(Color.orange.opacity(0.5), lineWidth: 1) }
+                if !cross { RoundedRectangle(cornerRadius: 8).stroke(Color.hlOrange.opacity(0.5), lineWidth: 1) }
             }
         }
         .buttonStyle(.plain)
@@ -411,7 +411,7 @@ struct OrderFormView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("Not enough margin: at {0}x the maximum is {1} {2}, a risk of about {3}.",
                                currentLeverage, Fmt.num(maxSz, market.szDecimals), market.base, Fmt.usd(maxSz * r.dist)))
-                            .font(.system(size: 10)).foregroundStyle(Color.orange)
+                            .font(.system(size: 10)).foregroundStyle(Color.hlOrange)
                             .fixedSize(horizontal: false, vertical: true)
                         Button(L("Reduce to the maximum")) {
                             f.riskText = Fmt.input((maxSz * r.dist * 100).rounded(.down) / 100, 2)
@@ -654,7 +654,7 @@ struct OrderFormView: View {
             if value > 0, !d.reduceOnly,
                let liq = model.estimateLiq(m: market, isBuy: d.isBuy, price: px, size: d.size, leverage: currentLeverage,
                                            isCross: model.activeAsset.isCross && model.crossAllowed(market)) {
-                lines.append(SummaryLine(L("Liquidation ≈"), Fmt.price(liq), .orange))
+                lines.append(SummaryLine(L("Liquidation ≈"), Fmt.price(liq), Color.hlOrange))
             }
         }
         let rates = model.fees(for: market)
@@ -662,7 +662,7 @@ struct OrderFormView: View {
         let crosses = limitCrosses(d)
         let fee = d.type.isTaker || crosses ? rates.taker : rates.maker
         lines.append(SummaryLine(crosses ? L("Fee ≈ (taker, crosses the spread)") : L("Fee ≈"),
-                                 value > 0 ? Fmt.usd(value * fee) : "—", crosses ? .orange : .primary))
+                                 value > 0 ? Fmt.usd(value * fee) : "—", crosses ? Color.hlOrange : .primary))
         // Expected fill of a market order from the live book (and √-impact beyond its visible depth).
         var slip = 0.0
         if d.type == .market || crosses, d.size > 0, market.id == model.selectedCoin,
@@ -671,11 +671,11 @@ struct OrderFormView: View {
             slip = est.slippage
             lines.append(SummaryLine(L("Est. fill ≈"), Fmt.price(est.avgPrice), .primary))
             lines.append(SummaryLine(L("Est. slippage"), "\(Fmt.pct(est.slippage, 3, signed: false)) · \(Fmt.usd(est.slippage * est.avgPrice * est.filled, 2)) · \(L("{0} lvl", est.levels))",
-                                     est.slippage > 0.005 ? .orange : .primary))
+                                     est.slippage > 0.005 ? Color.hlOrange : .primary))
             if est.exhausted && d.type == .market {
                 let impact = QuantMath.sqrtImpact(notional: value, dailyVolume: market.dayNtlVlm,
                                                   dailyVol: QuantMath.dailyVol(model.candles, interval: model.interval) ?? 0)
-                lines.append(SummaryLine(L("Beyond visible book"), impact.map { L("impact ≈ {0}", Fmt.pct($0, 2, signed: false)) } ?? "—", .orange))
+                lines.append(SummaryLine(L("Beyond visible book"), impact.map { L("impact ≈ {0}", Fmt.pct($0, 2, signed: false)) } ?? "—", Color.hlOrange))
                 if let impact { slip = max(slip, impact) }
             }
         }

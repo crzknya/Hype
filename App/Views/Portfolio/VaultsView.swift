@@ -409,7 +409,7 @@ struct VaultDetailView: View {
                         Stat(title: L("Days in vault"), value: "\(me.days)")
                         Stat(title: L("Withdrawable"), value: Fmt.usd(d.maxWithdrawable))
                         if let lock = me.lockupUntil, lock > Date() {
-                            Stat(title: L("Locked until"), value: Fmt.dateTime(lock), color: .orange)
+                            Stat(title: L("Locked until"), value: Fmt.dateTime(lock), color: Color.hlOrange)
                         } else {
                             Stat(title: L("Lock-up"), value: L("none"))
                         }
@@ -607,7 +607,7 @@ struct VaultDetailView: View {
                 Stat(title: L("Size"), value: Fmt.num(p.size, 4))
                 Stat(title: L("Value"), value: Fmt.compactUsd(p.positionValue))
                 Stat(title: L("Entry"), value: Fmt.price(p.entryPx))
-                Stat(title: L("Liq."), value: p.liquidationPx.map { Fmt.price($0) } ?? "—", color: .orange)
+                Stat(title: L("Liq."), value: p.liquidationPx.map { Fmt.price($0) } ?? "—", color: Color.hlOrange)
             }
         }
         .padding(10)
@@ -702,7 +702,7 @@ struct VaultTransferSheet: View {
                 if locked, let until = vault.me?.lockupUntil {
                     Section {
                         Label(L("Your deposit is locked until {0}", Fmt.dateTime(until)), systemImage: "lock")
-                            .font(.caption).foregroundStyle(Color.orange)
+                            .font(.caption).foregroundStyle(Color.hlOrange)
                     }
                 }
                 if amount > available + 0.000_001 {

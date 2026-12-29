@@ -103,7 +103,7 @@ struct Hip3Banner: View {
         VStack(alignment: .leading, spacing: 6) {
             Button { withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() } } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.hlOrange)
                     Text(L("HIP-3 · deployed by {0}", dex)).font(.caption.bold())
                     if market.onlyIsolated { Badge(text: L("Isolated only"), color: .hlMuted) }
                     if market.growthMode { Badge(text: L("Fees −90%"), color: .hlGreen) }
@@ -125,7 +125,7 @@ struct Hip3Banner: View {
             }
         }
         .padding(8)
-        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.hlOrange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         .task(id: market.id) { await model.loadAnnotation(market.id) }
     }
 }

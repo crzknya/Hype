@@ -166,7 +166,7 @@ struct LiquidationCalculator: View {
                 Text(L("Isolated margin, market {0} (max leverage {1}x, maintenance margin {2}).", m?.name ?? "—", Int(maxLev), Fmt.pct(mmr, 2, signed: false)))
             }
             Section(L("Result")) {
-                LabeledContent(L("Liquidation price ≈")) { Text(liq > 0 ? Fmt.price(liq) : "—").foregroundStyle(.orange) }
+                LabeledContent(L("Liquidation price ≈")) { Text(liq > 0 ? Fmt.price(liq) : "—").foregroundStyle(Color.hlOrange) }
                 LabeledContent(L("Distance"), value: entry > 0 && liq > 0 ? Fmt.pct(abs(liq - entry) / entry, 2, signed: false) : "—")
             }
         }

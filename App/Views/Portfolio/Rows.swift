@@ -45,7 +45,7 @@ struct PositionRow: View {
                 GridRow {
                     Stat(title: L("Entry"), value: Fmt.price(p.entryPx))
                     Stat(title: L("Mark"), value: Fmt.price(p.markPx))
-                    Stat(title: L("Liquidation"), value: p.liquidationPx.map { Fmt.price($0) } ?? "—", color: .orange)
+                    Stat(title: L("Liquidation"), value: p.liquidationPx.map { Fmt.price($0) } ?? "—", color: Color.hlOrange)
                 }
                 let taker = m.map { model.fees(for: $0).taker } ?? model.takerFee
                 if let be = QuantMath.breakEven(p, takerFee: taker) {
