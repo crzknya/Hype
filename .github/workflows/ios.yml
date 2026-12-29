@@ -11,8 +11,9 @@ concurrency:
 
 jobs:
   core-tests:
-    # GitHub is short of arm64 Macs: jobs were cancelled after 15 min in the queue. Intel ones have their own queue.
-    runs-on: macos-26-intel
+    # arm64 Macs are sometimes not assigned (job cancelled after 15 min in the queue). Intel ones have their own queue
+    # but build about 3 times slower, so they are used only from the third attempt of a run (re-run failed jobs).
+    runs-on: ${{ github.run_attempt > 2 && 'macos-26-intel' || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode 26
@@ -28,7 +29,7 @@ jobs:
         run: swift test
 
   build-ipa:
-    runs-on: macos-26-intel
+    runs-on: ${{ github.run_attempt > 2 && 'macos-26-intel' || 'macos-15' }}
     needs: core-tests
     steps:
       - uses: actions/checkout@v4
