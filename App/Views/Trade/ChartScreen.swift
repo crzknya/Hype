@@ -69,6 +69,9 @@ struct PriceChartView: View {
 /// Interval picker with indicator and full-screen buttons.
 struct ChartToolbar: View {
     @Environment(AppModel.self) private var model
+    /// Landscape full screen: closing and the market's name live in this row, there is no navigation bar.
+    var title: String? = nil
+    var onClose: (() -> Void)? = nil
     var onFullScreen: (() -> Void)? = nil
     var onIndicators: () -> Void
     @State private var showTimeframes = false
@@ -86,6 +89,11 @@ struct ChartToolbar: View {
     var body: some View {
         VStack(spacing: 6) {
         HStack(spacing: 4) {
+            if let onClose { CloseIconButton(action: onClose).padding(.leading, 10) }
+            if let title {
+                Text(title).font(.system(size: 14, weight: .bold)).foregroundStyle(Color.primary)
+                    .lineLimit(1).fixedSize().padding(.leading, 6)
+            }
             HStack(spacing: 2) {
                 ForEach(shownIntervals) { iv in
                     Button { model.interval = iv } label: {
@@ -136,6 +144,26 @@ struct ChartToolbar: View {
                 .presentationDetents([.height(620), .large])
                 .presentationDragIndicator(.visible)
         }
+    }
+}
+
+/// Small ✕ for full-screen charts in landscape, where a navigation bar would take the height from the chart.
+struct CloseIconButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+                .frame(width: 36, height: 28)
+                .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 6))
+                .foregroundStyle(Color.hlAccent)
+                // Easier to hit than it looks.
+                .padding(6)
+                .contentShape(Rectangle())
+                .padding(-6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("Close"))
     }
 }
 
@@ -286,7 +314,7 @@ struct ChartScreen: View {
         let px = model.lastPrice(market.id)
         let change = market.prevDayPx > 0 && px > 0 ? px / market.prevDayPx - 1 : market.change24h
         NavigationStack {
-            VStack(spacing: 8) {
+            VStack(spacing: landscape ? 4 : 8) {
                 if !landscape {
                     HStack(alignment: .firstTextBaseline) {
                         Text(Fmt.price(px)).font(.system(size: 22, weight: .bold, design: .monospaced)).foregroundStyle(Color.pnl(change))
@@ -295,7 +323,9 @@ struct ChartScreen: View {
                     }
                     .padding(.horizontal, 12)
                 }
-                ChartToolbar(onIndicators: { showIndicators = true })
+                ChartToolbar(title: landscape ? market.name : nil, onClose: landscape ? { close() } : nil,
+                             onIndicators: { showIndicators = true })
+                    .padding(.top, landscape ? 8 : 0)
                 PriceChartView(market: market)
                     .padding(.horizontal, 6)
                     .padding(.bottom, landscape ? 2 : 6)
@@ -306,9 +336,10 @@ struct ChartScreen: View {
                 }
             }
             .themedBackground()
-            // In landscape the title carries the price, so the chart keeps the height.
-            .navigationTitle(landscape ? "\(market.name)  \(Fmt.price(px))  \(Fmt.pct(change))" : market.name)
+            .navigationTitle(market.name)
             .navigationBarTitleDisplayMode(.inline)
+            // In landscape the height belongs to the chart; the price is on its scale.
+            .toolbar(landscape ? .hidden : .visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { close() } }
             }
