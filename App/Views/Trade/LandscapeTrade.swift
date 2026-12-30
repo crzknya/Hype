@@ -54,7 +54,10 @@ struct LandscapeTrade: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { followKeyboard($0) }
         .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in
-            Task { await FocusedField.scrollIntoView() }
+            FocusedField.keepVisible()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            FocusedField.keepVisible()
         }
     }
 
@@ -347,14 +350,33 @@ private struct LandscapeBook: View {
 /// Scrolls the field being edited into view where the layout, not the system, makes room for the keyboard.
 @MainActor
 private enum FocusedField {
-    static func scrollIntoView() async {
-        // The form gets its new height first.
-        try? await Task.sleep(for: .milliseconds(300))
+    private static var task: Task<Void, Never>?
+
+    /// Looks a few times: the form shrinks a moment after the field gets the cursor, later on a busy phone.
+    static func keepVisible() {
+        task?.cancel()
+        task = Task {
+            for delay in [100, 250, 350, 500] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                if Task.isCancelled { return }
+                scrollIntoView()
+            }
+        }
+    }
+
+    private static func scrollIntoView() {
         guard let field = UIResponder.editing as? UIView else { return }
         var view = field.superview
         while let v = view, !(v is UIScrollView) { view = v.superview }
         guard let scroll = view as? UIScrollView else { return }
-        scroll.scrollRectToVisible(field.convert(field.bounds, to: scroll).insetBy(dx: 0, dy: -18), animated: true)
+        // The box around the text and a little air.
+        let wanted = field.convert(field.bounds, to: scroll).insetBy(dx: 0, dy: -14)
+        let top = scroll.contentOffset.y + scroll.adjustedContentInset.top
+        let bottom = scroll.contentOffset.y + scroll.bounds.height - scroll.adjustedContentInset.bottom
+        var y = scroll.contentOffset.y
+        if wanted.maxY > bottom { y += wanted.maxY - bottom } else if wanted.minY < top { y -= top - wanted.minY }
+        guard abs(y - scroll.contentOffset.y) > 1 else { return }
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: max(-scroll.adjustedContentInset.top, y)), animated: true)
     }
 }
 

@@ -35,22 +35,26 @@ struct PositionRow: View {
     private var compactCard: some View {
         let p = position
         let m = model.market(p.coin)
+        let size = Fmt.num(p.size, m?.szDecimals ?? 4)
         let closeColor: Color = p.isLong ? .hlRed : .hlGreen
         return HStack(spacing: 8) {
             Button { model.select(p.coin) } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
-                        Text(model.displayName(p.coin)).font(.system(size: 13, weight: .semibold))
+                        Text(model.displayName(p.coin)).font(.system(size: 13, weight: .semibold)).layoutPriority(1)
                         SideBadge(isLong: p.isLong).fixedSize()
-                        Text("\(Fmt.num(p.size, m?.szDecimals ?? 4)) · \(p.leverage)x").font(.system(size: 11, design: .monospaced))
-                    }
-                    HStack(spacing: 6) {
-                        Text("\(Fmt.price(p.entryPx)) → \(Fmt.price(p.markPx))").foregroundStyle(Color.hlMuted)
-                        if let liq = p.liquidationPx {
-                            Text("\(L("Liq.")) \(Fmt.price(liq))").foregroundStyle(Color.hlOrange)
+                        // Beside a long profit the leverage goes first, not the end of the size.
+                        ViewThatFits(in: .horizontal) {
+                            Text("\(size) · \(p.leverage)x").font(.system(size: 11, design: .monospaced))
+                            Text("\(size) · \(p.leverage)x").font(.system(size: 9, design: .monospaced))
+                            Text(size).font(.system(size: 11, design: .monospaced))
+                            Text(size).font(.system(size: 10, design: .monospaced))
                         }
                     }
-                    .font(.system(size: 10, design: .monospaced))
+                    // One text, so that all of it gets smaller together instead of the prices being cut.
+                    (Text("\(Fmt.price(p.entryPx)) → \(Fmt.price(p.markPx))").foregroundColor(.hlMuted)
+                     + Text(p.liquidationPx.map { " \(L("Liq.")) \(Fmt.price($0))" } ?? "").foregroundColor(.hlOrange))
+                        .font(.system(size: 10, design: .monospaced))
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

@@ -35,7 +35,10 @@ final class ScreensTests: XCTestCase {
         tap(app.buttons["Done"].firstMatch)
         tap(app.switches["TP/SL"].firstMatch)
         tap(app.textFields.element(boundBy: 2))
+        sleep(2)
         shot("16-trade-tp-keyboard")
+        XCTAssertLessThan(app.textFields.element(boundBy: 2).frame.maxY, app.buttons["Done"].firstMatch.frame.minY,
+                          "The edited field is under the order button")
         tap(app.buttons["Done"].firstMatch)
         shot("17-trade-after-keyboard")
         tap(app.switches["TP/SL"].firstMatch)
@@ -130,6 +133,7 @@ final class ScreensTests: XCTestCase {
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Positions'")).firstMatch)
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(3)
+        tap(app.buttons["Fold the cards"].firstMatch)
         shot("28-portfolio-folded")
     }
 
