@@ -49,32 +49,27 @@ struct MarketDataTabs: View {
     }
 }
 
-/// Order book and public trades side by side, row by row. The handle below sets the number of price levels.
-struct BookAndTrades: View {
-    @Environment(AppModel.self) private var model
+/// Order book and public trades side by side, row by row.
+struct BookBesideTrades: View {
     let market: Market
-    let onExpand: (Int) -> Void
     /// Price levels on each side of the book.
-    @AppStorage("bookTradesRows") private var rows = 4
-    @State private var dragStart: Int?
+    let rows: Int
+    let onExpand: (Int) -> Void
 
     var body: some View {
-        VStack(spacing: 2) {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(spacing: 4) {
-                    title(L("Book")) { expandButton { onExpand(0) } }
-                    OrderBookPanel(market: market, rows: rows)
-                }
-                VStack(spacing: 4) {
-                    title(L("Trades")) {
-                        TradeFilterMenu()
-                        expandButton { onExpand(1) }
-                    }
-                    // As tall as the book: two rows a level, and one more for its middle row.
-                    TradesPanel(market: market, limit: rows * 2 + 1, besideBook: true)
-                }
+        HStack(alignment: .top, spacing: 14) {
+            VStack(spacing: 4) {
+                title(L("Book")) { expandButton { onExpand(0) } }
+                OrderBookPanel(market: market, rows: rows)
             }
-            handle
+            VStack(spacing: 4) {
+                title(L("Trades")) {
+                    TradeFilterMenu()
+                    expandButton { onExpand(1) }
+                }
+                // As tall as the book: two rows a level, and one more for its middle row.
+                TradesPanel(market: market, limit: rows * 2 + 1, besideBook: true)
+            }
         }
     }
 
@@ -86,6 +81,22 @@ struct BookAndTrades: View {
         }
         .frame(height: 26)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.hlMuted.opacity(0.15)).frame(height: 0.5) }
+    }
+}
+
+/// The same with a handle below that sets the number of price levels.
+struct BookAndTrades: View {
+    @Environment(AppModel.self) private var model
+    let market: Market
+    let onExpand: (Int) -> Void
+    @AppStorage("bookTradesRows") private var rows = 4
+    @State private var dragStart: Int?
+
+    var body: some View {
+        VStack(spacing: 2) {
+            BookBesideTrades(market: market, rows: rows, onExpand: onExpand)
+            handle
+        }
     }
 
     private var handle: some View {

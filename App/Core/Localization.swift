@@ -289,6 +289,7 @@ enum Translations {
         "Light": "Светлая",
         "The wallet signed with a different account. Select {0} in the wallet and try again.": "Кошелёк подписал другим аккаунтом. Выберите {0} в кошельке и повторите.",
         "Not a number": "Это не число",
+        "Order book and trades together": "Стакан и сделки вместе",
         "All in one": "Всё вместе",
         "Chart, order book with trades beside it, and positions together. Tap Trade again or a price in the book for the order form.": "График, стакан рядом со сделками и позиции на одном экране. Форма ордера открывается повторным нажатием на «Торговля» или по цене в стакане.",
         "Resize the order book": "Изменить высоту стакана",

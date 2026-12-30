@@ -49,6 +49,15 @@ final class ScreensTests: XCTestCase {
         tap(app.buttons["Order book"].firstMatch)
         tap(app.buttons["Show the tables"].firstMatch)
 
+        // Without the order form there is room for the book and the trades at the same time.
+        let both = app.buttons["Order book and trades together"].firstMatch
+        XCTAssertFalse(both.exists, "The switch is for the hidden order form only")
+        tap(app.buttons["Order form"].firstMatch)
+        tap(both)
+        shot("32-book-and-trades")
+        tap(app.buttons["Order form"].firstMatch)
+        shot("33-form-back")
+
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'ZEC'")).firstMatch)
         shot("05-picker")
         tap(app.textFields.firstMatch)

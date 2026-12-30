@@ -15,6 +15,8 @@ struct LandscapeTrade: View {
 
     @AppStorage("landscapeBook") private var showBook = true
     @AppStorage(LandscapeTrade.formKey) private var showForm = true
+    /// Book and trades at the same time, in the space of the hidden order form.
+    @AppStorage("landscapeBookTrades") private var bookAndTrades = false
     @AppStorage("landscapeTables") private var showTables = true
     @AppStorage("landscapeTablesHeight") private var tablesHeight = 112.0
     @AppStorage("landscapeTable") private var table: Table = .positions
@@ -64,12 +66,14 @@ struct LandscapeTrade: View {
     private func page(height: CGFloat) -> some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(spacing: 4) {
-                LandscapeHeader(market: market, showBook: $showBook, showForm: $showForm, onPickMarket: onPickMarket)
+                LandscapeHeader(market: market, showBook: $showBook, showForm: $showForm,
+                                bookAndTrades: $bookAndTrades, onPickMarket: onPickMarket)
                 HStack(alignment: .top, spacing: 8) {
                     chartColumn
                     if showBook {
-                        LandscapeBook(market: market, onDepth: onDepth)
-                            .frame(width: 150)
+                        let both = bookAndTrades && !showForm
+                        LandscapeBook(market: market, both: both, onDepth: onDepth)
+                            .frame(width: both ? 314 : 150)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
@@ -218,6 +222,7 @@ private struct LandscapeHeader: View {
     let market: Market
     @Binding var showBook: Bool
     @Binding var showForm: Bool
+    @Binding var bookAndTrades: Bool
     let onPickMarket: () -> Void
 
     var body: some View {
@@ -276,6 +281,14 @@ private struct LandscapeHeader: View {
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             HStack(spacing: 4) {
+                if !showForm {
+                    // Also brings the book back when it is hidden.
+                    panelSwitch("rectangle.split.2x1", L("Order book and trades together"),
+                                Binding(get: { showBook && bookAndTrades }, set: { on in
+                                    bookAndTrades = on
+                                    if on { showBook = true }
+                                }))
+                }
                 panelSwitch("list.bullet.rectangle", L("Order book"), $showBook)
                 panelSwitch("sidebar.right", L("Order form"), $showForm)
             }
@@ -311,14 +324,27 @@ private struct LandscapeHeader: View {
     }
 }
 
-/// Order book or trades in a narrow column, with as many rows as its height holds.
+/// Order book or trades in a narrow column, or both side by side, with as many rows as the height holds.
 private struct LandscapeBook: View {
     let market: Market
+    let both: Bool
     let onDepth: (Int) -> Void
     @AppStorage("landscapeBookTab") private var tab = 0
     @State private var height: CGFloat = 0
 
+    /// 18 points a row on each side; the tabs, the header and the middle row take about 78.
+    private var rows: Int { min(20, max(3, Int((height - 78) / 36))) }
+
     var body: some View {
+        Group {
+            if both { BookBesideTrades(market: market, rows: rows, onExpand: onDepth) } else { tabs }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .clipped()
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+    }
+
+    private var tabs: some View {
         VStack(spacing: 4) {
             HStack(spacing: 2) {
                 UnderlineTabs(items: [.init(id: 0, title: L("Book")), .init(id: 1, title: L("Trades"))],
@@ -334,16 +360,12 @@ private struct LandscapeBook: View {
                 .accessibilityLabel(L("Full screen"))
             }
             if tab == 0 {
-                // 18 points a row on each side; the tabs, the header and the middle row take about 78.
-                OrderBookPanel(market: market, rows: min(20, max(3, Int((height - 78) / 36))))
+                OrderBookPanel(market: market, rows: rows)
             } else {
                 HStack { TradeFilterMenu(); Spacer() }
                 TradesPanel(market: market, limit: max(4, Int((height - 72) / 17)))
             }
         }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .clipped()
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
     }
 }
 
