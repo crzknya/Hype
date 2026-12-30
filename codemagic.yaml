@@ -51,6 +51,8 @@ workflows:
           zip -qry "Hype-1.0.$HYPE_BUILD.ipa" Payload
           ls -lh "Hype-1.0.$HYPE_BUILD.ipa"
           test "$(stat -f%z "Hype-1.0.$HYPE_BUILD.ipa")" -gt 100000
+          # On an iPhone Codemagic turns a link to an IPA into an installation, which an unsigned one can't pass.
+          zip -q "Hype-1.0.$HYPE_BUILD-unsigned-ipa.zip" "Hype-1.0.$HYPE_BUILD.ipa"
     artifacts:
-      - Hype-*.ipa
+      - Hype-*-unsigned-ipa.zip
       - build.log
