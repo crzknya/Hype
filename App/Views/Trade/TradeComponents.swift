@@ -1,15 +1,23 @@
 import SwiftUI
 
+/// See AppModel.tradeView.
+struct TradeViewState {
+    var dataTab = MarketDataTabs.Tab.book
+    /// Tab of the account panel under the order form: 0 positions, 1 orders, 2 trades.
+    var accountTab = 0
+    /// The account tables show only the open market.
+    var onlyThisCoin = false
+}
+
 /// Full-width tabs under the chart: order book, public trades, positions, orders and your own fills.
 struct MarketDataTabs: View {
     @Environment(AppModel.self) private var model
     let market: Market
     let onExpand: (Int) -> Void
-    @State private var tab: Tab = .book
-
     enum Tab: Hashable { case book, trades, positions, orders, fills, funding }
 
     var body: some View {
+        @Bindable var model = model
         VStack(spacing: 8) {
             // Tabs alone on their row (they scroll when they don't fit); the expand and filter buttons
             // live in each panel's own header so nothing overlaps the tabs.
@@ -20,8 +28,8 @@ struct MarketDataTabs: View {
                     .init(id: Tab.orders, title: L("Orders"), count: model.openOrders.count),
                     .init(id: Tab.fills, title: L("Fills")),
                     .init(id: Tab.funding, title: L("Funding")),
-                ], selection: $tab, spacing: 12, fill: true)
-            switch tab {
+                ], selection: $model.tradeView.dataTab, spacing: 12, fill: true)
+            switch model.tradeView.dataTab {
             case .book: SideBySideBook(market: market, onExpand: { onExpand(0) })
             case .trades:
                 VStack(spacing: 2) {
@@ -57,15 +65,15 @@ func expandButton(_ action: @escaping () -> Void) -> some View {
 struct TradeFundingPanel: View {
     @Environment(AppModel.self) private var model
     let coin: String
-    @State private var onlyThisCoin = false
 
     var body: some View {
+        @Bindable var model = model
         VStack(alignment: .leading, spacing: 8) {
-            Toggle(L("Only {0}", model.displayName(coin)), isOn: $onlyThisCoin).toggleStyle(CheckToggle()).font(.caption)
+            Toggle(L("Only {0}", model.displayName(coin)), isOn: $model.tradeView.onlyThisCoin).toggleStyle(CheckToggle()).font(.caption)
             if model.account == nil {
                 EmptyState(text: L("Connect an account in Settings to see positions and trade"), icon: "person.crop.circle.badge.plus")
             } else {
-                FundingSection(coin: onlyThisCoin ? coin : nil)
+                FundingSection(coin: model.tradeView.onlyThisCoin ? coin : nil)
             }
         }
     }
@@ -187,6 +195,8 @@ struct SideBySideBook: View {
 /// Order form in a sheet; at the half-height detent the chart and book stay usable behind it.
 struct OrderSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var vSize
+    @AppStorage(LandscapeTrade.formKey) private var landscapeForm = true
     let market: Market
     let isBuy: Bool
     @State private var bar = OrderBarState()
@@ -205,6 +215,12 @@ struct OrderSheet: View {
             .navigationTitle(market.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } } }
+        }
+        .onChange(of: vSize) { _, size in
+            // Turned sideways: the landscape layout has the form on screen, with the same fields.
+            guard size == .compact, !PhoneTurn.sheetCovered else { return }
+            landscapeForm = true
+            dismiss()
         }
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))

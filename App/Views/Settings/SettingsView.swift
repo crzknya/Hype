@@ -91,14 +91,11 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 4)
                     .id("appearance")
-                    Picker(L("Trade screen layout"), selection: Binding(get: { model.tradeLayout }, set: { new in
-                        // The landscape layout rebuilds the screens: come back to this place.
-                        if (new == .landscape) != (model.tradeLayout == .landscape) { model.returnToAppearance = true }
-                        model.tradeLayout = new
-                    })) {
+                    Picker(L("Trade screen layout"), selection: $model.tradeLayout) {
                         ForEach(TradeLayout.allCases) { Text($0.title).tag($0) }
                     }
-                    Text(model.tradeLayout.help).font(.caption).foregroundStyle(Color.hlMuted)
+                    Text(model.tradeLayout.help + "\n\n" + L("Turn the phone sideways for the landscape layout: chart, positions, order book and order form on one screen."))
+                        .font(.caption).foregroundStyle(Color.hlMuted)
                 }
 
                 Section(L("Network")) {
@@ -532,7 +529,7 @@ struct PerfDetails: View {
 struct ThemeGrid: View {
     @Environment(AppModel.self) private var model
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 10), count: model.tradeLayout == .landscape ? 7 : 4)
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: model.landscape ? 7 : 4)
     }
 
     var body: some View {

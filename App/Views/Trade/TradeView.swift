@@ -2,14 +2,13 @@ import SwiftUI
 
 /// Trade screen layouts, selectable in Settings.
 enum TradeLayout: String, CaseIterable, Identifiable, Codable {
-    case sheet, tabs, classic, landscape
+    case sheet, tabs, classic
     var id: String { rawValue }
     var title: String {
         switch self {
         case .sheet: return L("Order sheet")
         case .tabs: return L("Two tabs")
         case .classic: return L("Classic")
-        case .landscape: return L("Landscape")
         }
     }
     var help: String {
@@ -17,7 +16,6 @@ enum TradeLayout: String, CaseIterable, Identifiable, Codable {
         case .sheet: return L("Chart, order book and positions full width; Long/Short open the order form in a sheet.")
         case .tabs: return L("Separate Chart and Order tabs at the top of the trade screen.")
         case .classic: return L("Order form and order book side by side under a collapsible chart.")
-        case .landscape: return L("The whole app turned sideways: chart, positions, order book and order form on one screen, tabs in a column on the left.")
         }
     }
 }
@@ -46,11 +44,11 @@ struct TradeView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if model.tradeLayout == .landscape { landscapePage } else { portraitPage }
+                if model.landscape { landscapePage } else { portraitPage }
             }
             .themedBackground()
             // The landscape page has its own header row; the height belongs to the chart.
-            .toolbar(model.tradeLayout == .landscape ? .hidden : .automatic, for: .navigationBar)
+            .toolbar(model.landscape ? .hidden : .automatic, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -85,11 +83,14 @@ struct TradeView: View {
             // carries its own Done while the keyboard is up.
             .sheet(isPresented: $showPicker) { MarketPickerSheet() }
             .onChange(of: model.tradeTabReselected) { _, _ in
+                if model.landscape {
+                    withAnimation(.easeOut(duration: 0.2)) { landscapeForm.toggle() }
+                    return
+                }
                 switch model.tradeLayout {
                 case .tabs: withAnimation { page = page == 0 ? 1 : 0 }
                 case .sheet: orderSheet = orderSheet == nil ? OrderSheetRequest(isBuy: lastSide) : nil
                 case .classic: break
-                case .landscape: withAnimation(.easeOut(duration: 0.2)) { landscapeForm.toggle() }
                 }
             }
             .sheet(item: $orderSheet) { req in
@@ -105,11 +106,14 @@ struct TradeView: View {
             .onChange(of: model.pendingPrice) { _, p in
                 // A price tapped in the book opens the order form where it isn't on screen.
                 guard p != nil else { return }
+                if model.landscape {
+                    if !landscapeForm { withAnimation(.easeOut(duration: 0.2)) { landscapeForm = true } }
+                    return
+                }
                 switch model.tradeLayout {
                 case .sheet: if orderSheet == nil { orderSheet = OrderSheetRequest(isBuy: lastSide) }
                 case .tabs: if page == 0 { withAnimation { page = 1 } }
                 case .classic: break
-                case .landscape: if !landscapeForm { withAnimation(.easeOut(duration: 0.2)) { landscapeForm = true } }
                 }
             }
         }
@@ -125,7 +129,7 @@ struct TradeView: View {
                     switch model.tradeLayout {
                     case .sheet: sheetLayout(m)
                     case .tabs: tabsLayout(m)
-                    case .classic, .landscape: classicLayout(m)
+                    case .classic: classicLayout(m)
                     }
                 } else {
                     ProgressView().padding(.top, 80)
@@ -197,7 +201,7 @@ struct TradeView: View {
             if page == 1 {
                 OrderActionBar(bar: orderBar)
             }
-        case .classic, .landscape:
+        case .classic:
             OrderActionBar(bar: orderBar)
         }
     }

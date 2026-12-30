@@ -13,8 +13,13 @@ final class ScreensTests: XCTestCase {
     }
 
     func testLandscape() {
-        launch(["tradeLayout": "landscape"])
-        open("Trade", wait: 10)
+        // The layout follows the phone, with the open tab and the typed order.
+        launch(["tradeLayout": "classic"])
+        tap(app.tabBars.buttons["Trade"].firstMatch)
+        sleep(6)
+        type("25", into: app.textFields.element(boundBy: 1))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
         shot("01-trade")
         frames("trade.txt")
 
@@ -28,14 +33,12 @@ final class ScreensTests: XCTestCase {
         shot("03-trade-keyboard")
         frames("keyboard.txt")
         tap(app.buttons["Done"].firstMatch)
-        // The form's checkbox; the positions' buttons come first.
-        let tpsl = app.buttons.matching(identifier: "TP/SL")
-        tap(tpsl.element(boundBy: max(0, tpsl.count - 1)))
+        tap(app.switches["TP/SL"].firstMatch)
         tap(app.textFields.element(boundBy: 2))
         shot("16-trade-tp-keyboard")
         tap(app.buttons["Done"].firstMatch)
         shot("17-trade-after-keyboard")
-        tap(tpsl.element(boundBy: max(0, tpsl.count - 1)))
+        tap(app.switches["TP/SL"].firstMatch)
 
         tap(app.buttons["Hide the tables"].firstMatch)
         tap(app.buttons["Order book"].firstMatch)
@@ -64,10 +67,37 @@ final class ScreensTests: XCTestCase {
         shot("09-tools")
         open("Settings")
         shot("10-settings")
+
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
+        shot("19-settings-turned-back")
+        tap(app.tabBars.buttons["Trade"].firstMatch)
+        shot("20-trade-turned-back")
+    }
+
+    /// The order sheet of the portrait layout becomes the landscape layout's form.
+    func testTurnWithOrderSheet() {
+        launch(["tradeLayout": "sheet"])
+        tap(app.tabBars.buttons["Trade"].firstMatch)
+        sleep(6)
+        tap(app.tabBars.buttons["Trade"].firstMatch)
+        type("25", into: app.textFields.element(boundBy: 1))
+        shot("21-sheet")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        shot("22-sheet-turned")
+        // An open sheet stays; the layout changes when it closes.
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'ZEC'")).firstMatch)
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
+        shot("23-picker-turned")
+        tap(app.buttons["Close"].firstMatch)
+        sleep(1)
+        shot("24-picker-closed")
     }
 
     func testLandscapeRussianLight() {
-        launch(["tradeLayout": "landscape", "language": "ru", "theme": "light"])
+        launch(["tradeLayout": "classic", "language": "ru", "theme": "light"], turned: .landscapeLeft)
         open("Торговля", wait: 10)
         shot("11-trade-ru-light")
         open("Портфель")
@@ -87,7 +117,7 @@ final class ScreensTests: XCTestCase {
     // MARK: Helpers
 
     /// Settings go in as launch arguments, which UserDefaults reads before the saved ones.
-    private func launch(_ settings: [String: String]) {
+    private func launch(_ settings: [String: String], turned: UIDeviceOrientation = .portrait) {
         let id = "7D3F6E0A-52C1-4B8E-9A55-0C1E5C0D7A11"
         let account = #"[{"id":"\#(id)","name":"Vault","address":"0x73ce82fb75868af2a687e9889fcf058dd1cf8ce9","kind":"agent"}]"#
         let hex = Data(account.utf8).map { String(format: "%02x", $0) }.joined()
@@ -96,7 +126,7 @@ final class ScreensTests: XCTestCase {
         all.merge(settings) { $1 }
         app = XCUIApplication()
         app.launchArguments = all.flatMap { ["-" + $0.key, $0.value] }
-        XCUIDevice.shared.orientation = settings["tradeLayout"] == "landscape" ? .landscapeLeft : .portrait
+        XCUIDevice.shared.orientation = turned
         app.launch()
         sleep(4)
     }
@@ -104,6 +134,12 @@ final class ScreensTests: XCTestCase {
     private func open(_ tab: String, wait: UInt32 = 3) {
         tap(app.buttons[tab].firstMatch)
         sleep(wait)
+    }
+
+    private func type(_ text: String, into field: XCUIElement) {
+        tap(field)
+        app.typeText(text)
+        tap(app.buttons["Done"].firstMatch)
     }
 
     private func tap(_ e: XCUIElement) {

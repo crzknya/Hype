@@ -3,7 +3,6 @@ import UserNotifications
 
 @main
 struct HypeApp: App {
-    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var phase
 
@@ -39,55 +38,27 @@ struct HypeApp: App {
     }
 }
 
-/// The app is portrait (the full-screen charts unlock landscape while open) or, with the landscape layout, landscape.
-final class AppDelegate: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        OrientationLock.mask
-    }
-}
-
+/// The phone's orientation, as far as SwiftUI doesn't tell it.
 @MainActor
-enum OrientationLock {
-    /// Orientation of the app's own screens, from the trade screen layout. Read from the settings directly:
-    /// the system asks for it before the model exists.
-    private(set) static var base: UIInterfaceOrientationMask =
-        UserDefaults.standard.string(forKey: "tradeLayout") == TradeLayout.landscape.rawValue ? .landscape : .portrait
-    static var mask: UIInterfaceOrientationMask = base
-
-    static func setLandscape(_ on: Bool) {
-        base = on ? .landscape : .portrait
-        allow(base, rotateTo: base)
-    }
-
-    /// A full-screen chart follows the phone; in the landscape layout everything stays landscape.
-    static func chartOpened() {
-        if base == .portrait { allow(.allButUpsideDown) }
-    }
-
-    static func chartClosed() {
-        if base == .portrait { allow(.portrait, rotateTo: .portrait) }
-    }
-
-    /// The camera cut-out is on the left side of the screen (home indicator side on the right).
-    static var cutoutOnLeft: Bool {
+enum PhoneTurn {
+    private static var window: UIWindow? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-        return scene?.effectiveGeometry.interfaceOrientation == .landscapeRight
+        // The toast window lies above and never presents anything.
+        return scene?.windows.first { $0.windowLevel == .normal }
     }
 
-    /// Allows the given orientations; `rotateTo` also turns the screen (e.g. back to portrait on close).
-    static func allow(_ m: UIInterfaceOrientationMask, rotateTo: UIInterfaceOrientationMask? = nil) {
-        mask = m
-        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
-            for window in scene.windows {
-                var vc = window.rootViewController
-                while let c = vc {
-                    c.setNeedsUpdateOfSupportedInterfaceOrientations()
-                    vc = c.presentedViewController
-                }
-            }
-            if let rotateTo { scene.requestGeometryUpdate(.iOS(interfaceOrientations: rotateTo)) { _ in } }
-        }
+    /// The camera cut-out is on the left side of the screen.
+    static var cutoutOnLeft: Bool {
+        window?.windowScene?.effectiveGeometry.interfaceOrientation == .landscapeRight
+    }
+
+    /// A sheet, a full-screen chart or a dialog is open.
+    static var somethingPresented: Bool { window?.rootViewController?.presentedViewController != nil }
+
+    /// Something is open on top of the sheet.
+    static var sheetCovered: Bool {
+        window?.rootViewController?.presentedViewController?.presentedViewController != nil
     }
 }
 

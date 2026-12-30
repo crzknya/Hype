@@ -5,8 +5,11 @@ struct PriceChartView: View {
     @Environment(AppModel.self) private var model
     let market: Market
     var inScrollingPage = false
+    /// The trade screen's chart keeps its scroll position when the phone turns; the full-screen one starts anew.
+    var keepsPlace = true
 
     var body: some View {
+        let key = "\(market.id)-\(model.interval.rawValue)"
         ZStack {
             CandleChart(candles: model.candles, lines: model.chartLines(market),
                         layers: model.chartLayers(),
@@ -17,6 +20,8 @@ struct PriceChartView: View {
                         onNeedHistory: { Task { await model.loadOlderCandles() } },
                         initialSpacing: model.chartSpacing,
                         onSpacingChange: { model.chartSpacing = $0 },
+                        initialPlace: keepsPlace && model.chartPlace?.key == key ? model.chartPlace?.place : nil,
+                        onPlaceChange: { if keepsPlace { model.chartPlace = (key, $0) } },
                         verticalSwipeScrollsPage: inScrollingPage,
                         clockInterval: model.energySaving ? 5 : 1,
                         onToggleLog: { model.logScale.toggle() },
@@ -25,7 +30,7 @@ struct PriceChartView: View {
                             if let i = model.indicators.firstIndex(where: { $0.id == id }) { model.indicators[i].visible.toggle() }
                         },
                         showLastPriceLine: model.chartLineSettings.lastPrice)
-                .id("\(market.id)-\(model.interval.rawValue)")
+                .id(key)
             if model.candlesLoading && model.candles.isEmpty { ProgressView() }
             if model.interval.isLocal && model.candles.count < 8 {
                 Text(L("These candles are built from live trades, so the chart starts from now and grows while the app is open."))
@@ -37,6 +42,7 @@ struct PriceChartView: View {
             DrawingOverlay(coin: market.id)
         }
         .onChange(of: market.id) { _, _ in model.selectedDrawingId = nil }
+        .onChange(of: key) { _, _ in if keepsPlace { model.chartPlace = nil } }
     }
 
     /// Drawings of this market and the drawing panel state, for the chart.
@@ -333,10 +339,10 @@ struct ChartScreen: View {
                     }
                     .padding(.horizontal, 12)
                 }
-                ChartToolbar(title: landscape ? market.name : nil, onClose: landscape ? { close() } : nil,
+                ChartToolbar(title: landscape ? market.name : nil, onClose: landscape ? { dismiss() } : nil,
                              onIndicators: { showIndicators = true })
                     .padding(.top, landscape ? 8 : 0)
-                PriceChartView(market: market)
+                PriceChartView(market: market, keepsPlace: false)
                     .padding(.horizontal, 6)
                     .padding(.bottom, landscape ? 2 : 6)
                 if !landscape {
@@ -351,18 +357,10 @@ struct ChartScreen: View {
             // In landscape the height belongs to the chart; the price is on its scale.
             .toolbar(landscape ? .hidden : .visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { close() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } }
             }
-            // Rotating the phone turns the chart; the rest of the app stays portrait.
-            .onAppear { OrientationLock.chartOpened() }
-            .onDisappear { OrientationLock.chartClosed() }
             .sheet(isPresented: $showIndicators) { IndicatorsSheet() }
         }
-    }
-
-    private func close() {
-        OrientationLock.chartClosed()
-        dismiss()
     }
 }
 

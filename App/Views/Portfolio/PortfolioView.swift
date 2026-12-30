@@ -45,7 +45,7 @@ struct PortfolioView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if model.tradeLayout == .landscape && model.account != nil {
+                if model.landscape && model.account != nil {
                     // Side by side: the account on the left, its tables on the right.
                     HStack(alignment: .top, spacing: 0) {
                         ScrollView {

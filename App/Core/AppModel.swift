@@ -205,6 +205,12 @@ final class AppModel {
     var tab: AppTab = .markets { didSet { if oldValue != tab { updateMarketStreams(); updateFlow() } } }
     /// Bumped when the user taps the Trade tab while it is already open (switches Chart ⇄ Order).
     var tradeTabReselected = 0
+    /// The phone is turned sideways and the screens use their landscape layout (set by RootView).
+    var landscape = false
+    /// Choices on the trade screen that must survive the change of layout when the phone turns.
+    var tradeView = TradeViewState()
+    /// Scroll position of the trade screen's chart; the key is its market and interval.
+    @ObservationIgnored var chartPlace: (key: String, place: ChartPlace)?
     var toast: Toast?
     var locked = false
     var pendingPrice: Double?      // price tapped in order book -> order form
@@ -246,7 +252,9 @@ final class AppModel {
         if let data = d.data(forKey: "indicators"), let ind = try? JSONDecoder().decode([IndicatorConfig].self, from: data) { indicators = ind }
         if d.object(forKey: "showVolume") != nil { showVolume = d.bool(forKey: "showVolume") }
         logScale = d.bool(forKey: "logScale")
-        tradeLayout = TradeLayout(rawValue: d.string(forKey: "tradeLayout") ?? "") ?? .sheet
+        // "landscape" was a layout of its own in builds 150 and 151; it now follows the phone.
+        let layout = d.string(forKey: "tradeLayout") ?? ""
+        tradeLayout = layout == "landscape" ? .classic : TradeLayout(rawValue: layout) ?? .sheet
         lastOrderType = d.string(forKey: "lastOrderType") ?? "market"
         if d.object(forKey: "chartHeight") != nil { chartHeight = min(560, max(140, d.double(forKey: "chartHeight"))) }
         if let iv = d.stringArray(forKey: "visibleIntervals") {

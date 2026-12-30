@@ -142,7 +142,7 @@ struct EquityChartScreen: View {
             VStack(spacing: landscape ? 6 : 12) {
                 if landscape {
                     HStack(spacing: 12) {
-                        CloseIconButton { close() }
+                        CloseIconButton { dismiss() }
                         EquityReadout(points: pts, isPnl: graph == .pnl, rangeTitle: range.title, selection: selection, size: 20)
                         graphPicker.fixedSize()
                         rangePicker.frame(width: 220)
@@ -170,20 +170,13 @@ struct EquityChartScreen: View {
             .toolbar(landscape ? .hidden : .visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L("Close")) { close() }
+                    Button(L("Close")) { dismiss() }
                 }
             }
             .onChange(of: range) { selection = nil }
             .onChange(of: graph) { selection = nil }
-            .onAppear { OrientationLock.chartOpened() }
-            .onDisappear { OrientationLock.chartClosed() }
             .task(id: range) { _ = await model.loadLongHistory(since: model.rangeStart(range.rawValue)) }
         }
-    }
-
-    private func close() {
-        OrientationLock.chartClosed()
-        dismiss()
     }
 
     private var graphPicker: some View {

@@ -451,18 +451,17 @@ struct AccountPanel: View {
     var fixedTab: Int? = nil
     /// Landscape: short rows first, the filter and "all" buttons under them.
     var compact = false
-    @State private var tab = 0
-    @State private var onlyThisCoin = false
     @State private var pending: PendingConfirm?
 
     var body: some View {
+        @Bindable var model = model
         VStack(alignment: .leading, spacing: compact ? 5 : 8) {
             if fixedTab == nil {
                 UnderlineTabs(items: [
                     .init(id: 0, title: L("Positions"), count: model.positions.count),
                     .init(id: 1, title: L("Orders"), count: model.openOrders.count),
                     .init(id: 2, title: L("Trades")),
-                ], selection: $tab)
+                ], selection: $model.tradeView.accountTab)
             }
             if !compact { controls }
             if model.account == nil {
@@ -498,8 +497,9 @@ struct AccountPanel: View {
     }
 
     private var controls: some View {
-        HStack {
-            Toggle(L("Only {0}", model.displayName(coin)), isOn: $onlyThisCoin).toggleStyle(CheckToggle()).font(.caption)
+        @Bindable var model = model
+        return HStack {
+            Toggle(L("Only {0}", model.displayName(coin)), isOn: $model.tradeView.onlyThisCoin).toggleStyle(CheckToggle()).font(.caption)
             Spacer()
             if current == 1 && !orders.isEmpty && model.canTrade {
                 Button(L("Cancel all")) {
@@ -524,7 +524,8 @@ struct AccountPanel: View {
         }
     }
 
-    private var current: Int { fixedTab ?? tab }
+    private var current: Int { fixedTab ?? model.tradeView.accountTab }
+    private var onlyThisCoin: Bool { model.tradeView.onlyThisCoin }
 
     private var positions: [Position] { onlyThisCoin ? model.positions.filter { $0.coin == coin } : model.positions }
     private var orders: [OpenOrder] { onlyThisCoin ? model.orders(for: coin) : model.openOrders }

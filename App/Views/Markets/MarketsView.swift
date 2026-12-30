@@ -19,7 +19,7 @@ struct MarketsView: View {
     }
 
     var body: some View {
-        let landscape = model.tradeLayout == .landscape
+        let landscape = model.landscape
         NavigationStack {
             VStack(spacing: 0) {
                 if landscape {

@@ -2,30 +2,32 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.verticalSizeClass) private var vSize
     @State private var insets = EdgeInsets()
+    @State private var turning: Task<Void, Never>?
 
     var body: some View {
-        let landscape = model.tradeLayout == .landscape
+        let landscape = model.landscape
+        let rebuildId = "\(model.language.rawValue)-\(model.theme.rawValue)"
         ZStack(alignment: .top) {
-            Group {
-                if landscape {
-                    // The tab bar would take a fifth of the height: a rail beside the camera cut-out instead.
-                    HStack(alignment: .top, spacing: 0) {
-                        LandscapeRail(selection: tabSelection)
-                            .frame(width: max(insets.leading, 52))
-                            // The tab view fills the side inset too and would cover the rail.
-                            .zIndex(1)
-                        tabs(barHidden: true)
-                    }
+            tabs(barHidden: landscape)
+                // Phones without a cut-out have no side inset for the rail.
+                .padding(.leading, landscape ? max(0, 52 - insets.leading) : 0)
+                // The landscape screens make room for the keyboard themselves; moving their container too
+                // pushed them off the top.
+                .ignoresSafeArea(.keyboard, edges: landscape ? .all : [])
+                .tint(.hlAccent)
+                .id(rebuildId)
+
+            if landscape {
+                // The tab bar would take a fifth of the height: a rail beside the camera cut-out instead.
+                LandscapeRail(selection: tabSelection)
+                    .frame(width: max(insets.leading, 52))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .ignoresSafeArea(.container, edges: .leading)
-                    // The screens make room for the keyboard themselves; moving their container too pushed them off the top.
                     .ignoresSafeArea(.keyboard)
-                } else {
-                    tabs(barHidden: false)
-                }
+                    .id(rebuildId)
             }
-            .tint(.hlAccent)
-            .id("\(model.language.rawValue)-\(model.theme.rawValue)")
 
             if model.perfOverlay {
                 PerfOverlay()
@@ -42,12 +44,24 @@ struct RootView: View {
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
         .themedBackground()
-        .onChange(of: landscape, initial: true) { old, on in
-            // At launch only landscape needs a turn: the app starts in portrait.
-            if on || old != on { OrientationLock.setLandscape(on) }
-        }
+        .onChange(of: vSize, initial: true) { _, size in followTurn(size == .compact) }
         // Toasts are drawn in a window above sheets (see ToastWindow).
         .onAppear { ToastWindow.install(model) }
+    }
+
+    /// Switches the layout after the phone turned. An open sheet belongs to a row or a form of the current
+    /// layout and would close with it, so the switch waits until nothing is open.
+    private func followTurn(_ landscape: Bool) {
+        turning?.cancel()
+        guard landscape != model.landscape else { return }
+        guard PhoneTurn.somethingPresented else { model.landscape = landscape; return }
+        turning = Task {
+            while PhoneTurn.somethingPresented {
+                try? await Task.sleep(for: .milliseconds(200))
+                if Task.isCancelled { return }
+            }
+            model.landscape = landscape
+        }
     }
 
     /// Tapping the open Trade tab again toggles Chart ⇄ Order (the binding is set on every tap).

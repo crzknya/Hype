@@ -32,7 +32,7 @@ targets:
           UIColorName: ""
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
-        # Landscape is used by the landscape trade layout and by open full-screen charts (OrientationLock).
+        # Turning the phone switches between the portrait and the landscape layout (RootView).
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIUserInterfaceStyle: Dark
         UIBackgroundModes: [fetch]

@@ -35,6 +35,14 @@ struct ChartDrawingContext {
     var pickTime: ((Double) -> Void)? = nil
 }
 
+/// Where a chart is scrolled to and its price range, if set by hand.
+struct ChartPlace: Equatable {
+    var right: CGFloat
+    var autoScale: Bool
+    var lo: Double
+    var hi: Double
+}
+
 /// Candle chart that behaves like TradingView:
 /// - auto-scale (the "A" button) fits the visible candles; dragging the price axis or the chart vertically
 ///   switches it off and the price range then stays where you put it; double tap on the price axis or "A"
@@ -62,6 +70,9 @@ struct CandleChart: View {
     /// Bar width to start with (kept across markets and intervals, as TradingView) and its change callback.
     var initialSpacing: CGFloat? = nil
     var onSpacingChange: ((CGFloat) -> Void)? = nil
+    /// Scroll position and price range to start with (nil = the latest candles, auto-scale) and their change callback.
+    var initialPlace: ChartPlace? = nil
+    var onPlaceChange: ((ChartPlace) -> Void)? = nil
     /// Inside a scrolling page: with auto-scale on, a vertical swipe scrolls the page instead of the price range.
     var verticalSwipeScrollsPage = false
     /// Seconds between redraws for the candle-close countdown (longer in energy saving).
@@ -186,9 +197,22 @@ struct CandleChart: View {
                 pendingA = nil
                 if tool != .ruler { ruler = nil }
             }
-            .onAppear { if let s0 = initialSpacing { spacing = min(maxSpacing, max(minSpacing, s0)) } }
+            .onAppear {
+                if let s0 = initialSpacing { spacing = min(maxSpacing, max(minSpacing, s0)) }
+                if let p = initialPlace {
+                    // The new chart may be narrower: no more empty space on the right than it allows.
+                    rightOffset = clampRight(p.right, plotW: size.width - axisW)
+                    autoScale = p.autoScale
+                    manualLo = p.lo; manualHi = p.hi
+                }
+            }
             .onChange(of: spacing) { _, s1 in onSpacingChange?(s1) }
+            .onChange(of: place) { _, p in onPlaceChange?(p) }
         }
+    }
+
+    private var place: ChartPlace {
+        ChartPlace(right: rightOffset, autoScale: autoScale, lo: manualLo, hi: manualHi)
     }
 
     // MARK: Gestures

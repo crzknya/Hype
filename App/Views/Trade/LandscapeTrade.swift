@@ -17,7 +17,7 @@ struct LandscapeTrade: View {
     @AppStorage(LandscapeTrade.formKey) private var showForm = true
     @AppStorage("landscapeTables") private var showTables = true
     @AppStorage("landscapeTablesHeight") private var tablesHeight = 112.0
-    @State private var table: Table = .positions
+    @AppStorage("landscapeTable") private var table: Table = .positions
     @State private var dragStart: Double?
     @State private var chartColumnHeight: CGFloat = 0
     @State private var trailingInset: CGFloat = 0
@@ -25,7 +25,7 @@ struct LandscapeTrade: View {
     @State private var pageSize: CGSize = .zero
     @State private var keyboardHeight: CGFloat = 0
 
-    enum Table: Hashable { case positions, orders, fills, funding }
+    enum Table: String { case positions, orders, fills, funding }
 
     /// Distance from the screen's edges that clears its rounded corners.
     private let edge: CGFloat = 14
@@ -96,7 +96,7 @@ struct LandscapeTrade: View {
     private func followCutout() async {
         for delay in [0, 300, 900] {
             try? await Task.sleep(for: .milliseconds(delay))
-            let left = OrientationLock.cutoutOnLeft
+            let left = PhoneTurn.cutoutOnLeft
             if left != cutoutOnLeft { withAnimation(.easeOut(duration: 0.2)) { cutoutOnLeft = left } }
         }
     }
@@ -312,7 +312,7 @@ private struct LandscapeHeader: View {
 private struct LandscapeBook: View {
     let market: Market
     let onDepth: (Int) -> Void
-    @State private var tab = 0
+    @AppStorage("landscapeBookTab") private var tab = 0
     @State private var height: CGFloat = 0
 
     var body: some View {
