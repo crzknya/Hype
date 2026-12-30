@@ -194,17 +194,17 @@ struct LandscapeTrade: View {
     // MARK: Order form
 
     private var orderColumn: some View {
-        ScrollView {
-            OrderFormView(market: market, bar: bar, dense: true)
-                .padding(.top, edge)
-                .padding(.bottom, 6)
-        }
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        // One under the other, not the bar over the form: FocusedField counts everything inside the scroll view as visible.
+        VStack(spacing: 0) {
+            ScrollView {
+                OrderFormView(market: market, bar: bar, dense: true)
+                    .padding(.top, edge)
+                    .padding(.bottom, 6)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             OrderActionBar(bar: bar, inColumn: true)
                 .padding(.bottom, keyboardHeight > 0 ? 6 : edge)
-                .background(Color.hlBg.opacity(0.96))
         }
     }
 }

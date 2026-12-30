@@ -5,6 +5,8 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var vSize
     @State private var insets = EdgeInsets()
     @State private var turning: Task<Void, Never>?
+    /// The phone turned under an open sheet: the old layout is still there, squeezed into the new shape.
+    @State private var turnPending = false
 
     var body: some View {
         let landscape = model.landscape
@@ -28,6 +30,8 @@ struct RootView: View {
                     .ignoresSafeArea(.keyboard)
                     .id(rebuildId)
             }
+
+            if turnPending { Color.hlBg.ignoresSafeArea() }
 
             if model.perfOverlay {
                 PerfOverlay()
@@ -53,14 +57,17 @@ struct RootView: View {
     /// layout and would close with it, so the switch waits until nothing is open.
     private func followTurn(_ landscape: Bool) {
         turning?.cancel()
+        turnPending = false
         guard landscape != model.landscape else { return }
         guard PhoneTurn.somethingPresented else { model.landscape = landscape; return }
+        turnPending = true
         turning = Task {
             while PhoneTurn.somethingPresented {
-                try? await Task.sleep(for: .milliseconds(200))
+                try? await Task.sleep(for: .milliseconds(100))
                 if Task.isCancelled { return }
             }
             model.landscape = landscape
+            turnPending = false
         }
     }
 
@@ -134,7 +141,8 @@ struct LandscapeRail: View {
             item(.settings)
         }
         .padding(.vertical, 14)
-        .frame(maxHeight: .infinity)
+        // Never taller than offered: over the keyboard five tabs don't fit and pushed the whole screen up.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(.container, edges: .vertical)
     }
 
