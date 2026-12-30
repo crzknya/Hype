@@ -485,6 +485,8 @@ struct AccountPanel: View {
     var fixedTab: Int? = nil
     /// Landscape: short rows first, the filter and "all" buttons under them.
     var compact = false
+    /// Public trades are on the same screen: the user's own are called fills, and the rows come first here too.
+    var underTrades = false
     @State private var pending: PendingConfirm?
 
     var body: some View {
@@ -494,10 +496,10 @@ struct AccountPanel: View {
                 UnderlineTabs(items: [
                     .init(id: 0, title: L("Positions"), count: model.positions.count),
                     .init(id: 1, title: L("Orders"), count: model.openOrders.count),
-                    .init(id: 2, title: L("Trades")),
+                    .init(id: 2, title: underTrades ? L("Fills") : L("Trades")),
                 ], selection: $model.tradeView.accountTab)
             }
-            if !compact { controls }
+            if !controlsLast { controls }
             if model.account == nil {
                 empty(L("Connect an account in Settings to see positions and trade"), icon: "person.crop.circle.badge.plus")
             } else {
@@ -515,7 +517,7 @@ struct AccountPanel: View {
                     ForEach(FillGroup.group(Array(f.prefix(200))).prefix(30)) { FillGroupRow(group: $0) }
                 }
             }
-            if compact && model.account != nil { controls.padding(.horizontal, 4).padding(.vertical, 2) }
+            if controlsLast && model.account != nil { controls.padding(.horizontal, 4).padding(.vertical, 2) }
         }
         .confirmDialog($pending)
     }
@@ -559,6 +561,7 @@ struct AccountPanel: View {
         }
     }
 
+    private var controlsLast: Bool { compact || underTrades }
     private var current: Int { fixedTab ?? model.tradeView.accountTab }
     private var onlyThisCoin: Bool { model.tradeView.onlyThisCoin }
 

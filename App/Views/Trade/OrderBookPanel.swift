@@ -162,6 +162,8 @@ struct TradesPanel: View {
     let market: Market
     var limit = 22
     var wide = false
+    /// Beside the order book: its type size and row height.
+    var besideBook = false
     @State private var picked: PublicTrade?
 
     var body: some View {
@@ -215,7 +217,8 @@ struct TradesPanel: View {
             Text(L("Price")); Spacer(); Text(L("Size"))
             Text(L("Time")).frame(width: 40, alignment: .trailing)
         }
-        .font(.system(size: 9)).foregroundStyle(Color.hlMuted)
+        .font(.system(size: besideBook ? 10 : 9)).foregroundStyle(Color.hlMuted)
+        .padding(.bottom, besideBook ? 2 : 0)
     }
 
     private func compactRow(_ t: PublicTrade) -> some View {
@@ -225,10 +228,10 @@ struct TradesPanel: View {
             Text(Fmt.compact(t.sz))
             Text(String(Fmt.time(t.time).suffix(5))).foregroundStyle(Color.hlMuted).frame(width: 40, alignment: .trailing)
         }
-        .font(.system(size: 10, design: .monospaced))
+        .font(.system(size: besideBook ? 11 : 10, design: .monospaced))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .frame(height: 16)
+        .frame(height: besideBook ? 17 : 16)
     }
 
     /// Full-screen: four evenly spread columns.

@@ -117,6 +117,28 @@ final class ScreensTests: XCTestCase {
         shot("14-portrait-settings")
     }
 
+    /// Chart, book with trades and positions together; the order form is a sheet.
+    func testAllInOne() {
+        launch(["tradeLayout": "combined", "positionsFolded": "YES"])
+        tap(app.tabBars.buttons["Trade"].firstMatch)
+        sleep(6)
+        shot("29-all-in-one")
+        frames("all-in-one.txt")
+        // The handle under the book: about three levels more.
+        let handle = app.otherElements["Resize the order book"].firstMatch
+        XCTAssertTrue(handle.exists, "No handle under the book")
+        if handle.exists {
+            let from = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 110)))
+            sleep(1)
+            shot("30-deeper-book")
+        }
+        tap(app.tabBars.buttons["Trade"].firstMatch)
+        shot("31-order-sheet")
+        XCTAssertTrue(app.buttons["Long ZEC"].firstMatch.exists, "The order form did not open")
+        tap(app.buttons["Close"].firstMatch)
+    }
+
     /// Position cards fold to the two lines of the landscape layout, all at once or one by one.
     func testFoldedPositions() {
         launch(["tradeLayout": "sheet", "positionsFolded": "NO"])

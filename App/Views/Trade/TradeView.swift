@@ -2,13 +2,14 @@ import SwiftUI
 
 /// Trade screen layouts, selectable in Settings.
 enum TradeLayout: String, CaseIterable, Identifiable, Codable {
-    case sheet, tabs, classic
+    case sheet, tabs, classic, combined
     var id: String { rawValue }
     var title: String {
         switch self {
         case .sheet: return L("Order sheet")
         case .tabs: return L("Two tabs")
         case .classic: return L("Classic")
+        case .combined: return L("All in one")
         }
     }
     var help: String {
@@ -16,6 +17,7 @@ enum TradeLayout: String, CaseIterable, Identifiable, Codable {
         case .sheet: return L("Chart, order book and positions full width; Long/Short open the order form in a sheet.")
         case .tabs: return L("Separate Chart and Order tabs at the top of the trade screen.")
         case .classic: return L("Order form and order book side by side under a collapsible chart.")
+        case .combined: return L("Chart, order book with trades beside it, and positions together. Tap Trade again or a price in the book for the order form.")
         }
     }
 }
@@ -35,6 +37,8 @@ struct TradeView: View {
     @State private var showIndicators = false
     @State private var orderBar = OrderBarState()
     @State private var dragStartHeight: Double?
+    /// Lower than in the other layouts, so the positions fit on the screen too.
+    @AppStorage("combinedChartHeight") private var combinedChartHeight = 210.0
     @State private var page = 0               // tabs layout: 0 chart, 1 order
     @State private var pageSide: Bool?        // side requested when switching to the order tab
     @State private var orderSheet: OrderSheetRequest?
@@ -89,7 +93,7 @@ struct TradeView: View {
                 }
                 switch model.tradeLayout {
                 case .tabs: withAnimation { page = page == 0 ? 1 : 0 }
-                case .sheet: orderSheet = orderSheet == nil ? OrderSheetRequest(isBuy: lastSide) : nil
+                case .sheet, .combined: orderSheet = orderSheet == nil ? OrderSheetRequest(isBuy: lastSide) : nil
                 case .classic: break
                 }
             }
@@ -111,7 +115,7 @@ struct TradeView: View {
                     return
                 }
                 switch model.tradeLayout {
-                case .sheet: if orderSheet == nil { orderSheet = OrderSheetRequest(isBuy: lastSide) }
+                case .sheet, .combined: if orderSheet == nil { orderSheet = OrderSheetRequest(isBuy: lastSide) }
                 case .tabs: if page == 0 { withAnimation { page = 1 } }
                 case .classic: break
                 }
@@ -130,6 +134,7 @@ struct TradeView: View {
                     case .sheet: sheetLayout(m)
                     case .tabs: tabsLayout(m)
                     case .classic: classicLayout(m)
+                    case .combined: combinedLayout(m)
                     }
                 } else {
                     ProgressView().padding(.top, 80)
@@ -190,10 +195,19 @@ struct TradeView: View {
         AccountPanel(coin: m.id).padding(.horizontal, 10)
     }
 
+    /// Everything to watch on one screen; the order form comes as a sheet.
+    @ViewBuilder
+    private func combinedLayout(_ m: Market) -> some View {
+        chartSection(m)
+        BookAndTrades(market: m) { tab in depthTab = tab; depthFullScreen = true }
+            .padding(.horizontal, 10)
+        AccountPanel(coin: m.id, underTrades: true).padding(.horizontal, 10)
+    }
+
     @ViewBuilder
     private func bottomBar(_ m: Market) -> some View {
         switch model.tradeLayout {
-        case .sheet:
+        case .sheet, .combined:
             // No Long / Short bar: the order sheet opens by tapping Trade again or a price in the book.
             EmptyView()
         case .tabs:
@@ -243,33 +257,51 @@ struct TradeView: View {
             ChartToolbar(onFullScreen: model.tradeLayout == .classic ? { chartFullScreen = true } : nil,
                          onIndicators: { showIndicators = true })
             PriceChartView(market: m, inScrollingPage: true)
-                .frame(height: model.chartHeight)
+                .frame(height: chartHeight)
                 .padding(.horizontal, 6)
             resizeHandle
         }
     }
 
+    private var chartHeight: Double {
+        get { model.tradeLayout == .combined ? combinedChartHeight : model.chartHeight }
+        nonmutating set {
+            if model.tradeLayout == .combined { combinedChartHeight = newValue } else { model.chartHeight = newValue }
+        }
+    }
+
     /// Drag to change the chart height (persisted).
     private var resizeHandle: some View {
+        GrabBar(height: 16)
+            .highPriorityGesture(
+                // Global coordinates: the handle moves while the chart resizes, so local translation would oscillate.
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { v in
+                        let start = dragStartHeight ?? chartHeight
+                        dragStartHeight = start
+                        chartHeight = min(560, max(140, start + v.translation.height))
+                    }
+                    .onEnded { _ in
+                        dragStartHeight = nil
+                        Haptics.tap(enabled: model.haptics)
+                    }
+            )
+            .accessibilityLabel(L("Resize chart"))
+    }
+}
+
+/// Handle under a part of the trade screen that can be dragged taller.
+struct GrabBar: View {
+    let height: CGFloat
+
+    var body: some View {
         ZStack {
-            Color.clear.frame(height: 16)
+            Color.clear.frame(height: height)
             Capsule().fill(Color.hlMuted.opacity(0.28)).frame(width: 36, height: 4)
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-        .highPriorityGesture(
-            // Global coordinates: the handle moves while the chart resizes, so local translation would oscillate.
-            DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                .onChanged { v in
-                    if dragStartHeight == nil { dragStartHeight = model.chartHeight }
-                    model.chartHeight = min(560, max(140, (dragStartHeight ?? 250) + v.translation.height))
-                }
-                .onEnded { _ in
-                    dragStartHeight = nil
-                    Haptics.tap(enabled: model.haptics)
-                }
-        )
-        .accessibilityLabel(L("Resize chart"))
+        .accessibilityElement()
     }
 }
 

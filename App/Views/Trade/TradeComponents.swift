@@ -49,6 +49,66 @@ struct MarketDataTabs: View {
     }
 }
 
+/// Order book and public trades side by side, row by row. The handle below sets the number of price levels.
+struct BookAndTrades: View {
+    @Environment(AppModel.self) private var model
+    let market: Market
+    let onExpand: (Int) -> Void
+    /// Price levels on each side of the book.
+    @AppStorage("bookTradesRows") private var rows = 4
+    @State private var dragStart: Int?
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(alignment: .top, spacing: 14) {
+                VStack(spacing: 4) {
+                    title(L("Book")) { expandButton { onExpand(0) } }
+                    OrderBookPanel(market: market, rows: rows)
+                }
+                VStack(spacing: 4) {
+                    title(L("Trades")) {
+                        TradeFilterMenu()
+                        expandButton { onExpand(1) }
+                    }
+                    // As tall as the book: two rows a level, and one more for its middle row.
+                    TradesPanel(market: market, limit: rows * 2 + 1, besideBook: true)
+                }
+            }
+            handle
+        }
+    }
+
+    private func title(_ text: String, @ViewBuilder buttons: () -> some View) -> some View {
+        HStack(spacing: 2) {
+            Text(text).font(.system(size: 14, weight: .semibold))
+            Spacer()
+            buttons()
+        }
+        .frame(height: 26)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.hlMuted.opacity(0.15)).frame(height: 0.5) }
+    }
+
+    private var handle: some View {
+        GrabBar(height: 16)
+            .highPriorityGesture(
+                // Global coordinates: the handle moves along with the rows it adds.
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { v in
+                        let start = dragStart ?? rows
+                        dragStart = start
+                        // A level more is a row of 18 points on both sides.
+                        let new = min(15, max(3, start + Int((v.translation.height / 36).rounded())))
+                        if new != rows {
+                            rows = new
+                            Haptics.tap(enabled: model.haptics)
+                        }
+                    }
+                    .onEnded { _ in dragStart = nil }
+            )
+            .accessibilityLabel(L("Resize the order book"))
+    }
+}
+
 /// Full-screen button for the order book / trades panels.
 func expandButton(_ action: @escaping () -> Void) -> some View {
     Button(action: action) {
