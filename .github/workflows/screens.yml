@@ -56,3 +56,4 @@ jobs:
           for f in small/*.jpg; do
             echo "FILE $(basename "$f")"; base64 -b 4000 -i "$f"; echo "END"
           done
+          cat /tmp/screens/*.txt || true

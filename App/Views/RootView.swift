@@ -14,6 +14,8 @@ struct RootView: View {
                         LandscapeRail(selection: tabSelection)
                             .frame(width: max(insets.leading, 52))
                             .ignoresSafeArea(.keyboard)
+                            // The tab view fills the side inset too and would cover the rail.
+                            .zIndex(1)
                         tabs(barHidden: true)
                     }
                     .ignoresSafeArea(.container, edges: .leading)

@@ -16,6 +16,7 @@ final class ScreensTests: XCTestCase {
         launch(["tradeLayout": "landscape"])
         open("Trade", wait: 10)
         shot("01-trade")
+        try? app.debugDescription.write(to: dir.appendingPathComponent("trade.txt"), atomically: true, encoding: .utf8)
 
         XCUIDevice.shared.orientation = .landscapeRight
         sleep(3)
@@ -38,6 +39,10 @@ final class ScreensTests: XCTestCase {
         tap(app.textFields.firstMatch)
         shot("06-picker-keyboard")
         tap(app.buttons["Close"].firstMatch)
+
+        tap(app.buttons["TP/SL"].firstMatch)
+        shot("15-tpsl-sheet")
+        tap(app.buttons["Cancel"].firstMatch)
 
         open("Markets")
         shot("07-markets")

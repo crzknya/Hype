@@ -229,6 +229,7 @@ struct MarketList: View {
                 MarketRow(market: m, wide: wide)
                     .contentShape(Rectangle())
                     .onTapGesture { onSelect(m) }
+                    .listRowInsets(wide ? EdgeInsets(top: 3, leading: 16, bottom: 3, trailing: 16) : nil)
                     .listRowBackground(Color.hlBg)
                     .swipeActions(edge: .leading) {
                         Button { model.toggleFavorite(m.id) } label: {
@@ -242,6 +243,7 @@ struct MarketList: View {
             }
         }
         .listStyle(.plain)
+        .environment(\.defaultMinListRowHeight, wide ? 38 : 44)
         .scrollContentBackground(.hidden)
     }
 }
