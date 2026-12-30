@@ -491,7 +491,7 @@ struct AccountPanel: View {
 
     var body: some View {
         @Bindable var model = model
-        VStack(alignment: .leading, spacing: compact ? 5 : 8) {
+        VStack(alignment: .leading, spacing: controlsLast ? 5 : 8) {
             if fixedTab == nil {
                 UnderlineTabs(items: [
                     .init(id: 0, title: L("Positions"), count: model.positions.count),

@@ -134,7 +134,7 @@ final class ScreensTests: XCTestCase {
         sleep(6)
         shot("29-all-in-one")
         frames("all-in-one.txt")
-        // The handle under the book: about three levels more.
+        // The handle under the book: about seven rows more.
         let handle = app.otherElements["Resize the order book"].firstMatch
         XCTAssertTrue(handle.exists, "No handle under the book")
         if handle.exists {

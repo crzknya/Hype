@@ -37,13 +37,16 @@ struct TradeView: View {
     @State private var showIndicators = false
     @State private var orderBar = OrderBarState()
     @State private var dragStartHeight: Double?
-    /// Lower than in the other layouts, so the positions fit on the screen too.
-    @AppStorage("combinedChartHeight") private var combinedChartHeight = 210.0
+    /// Its own height: with ten rows of the book, two folded positions still fit above the tab bar.
+    @AppStorage("allInOneChartHeight") private var combinedChartHeight = 234.0
     @State private var page = 0               // tabs layout: 0 chart, 1 order
     @State private var pageSide: Bool?        // side requested when switching to the order tab
     @State private var orderSheet: OrderSheetRequest?
     @State private var lastSide = true
     @AppStorage(LandscapeTrade.formKey) private var landscapeForm = true
+
+    /// Space between the parts of the portrait page.
+    static let spacing: CGFloat = 10
 
     var body: some View {
         NavigationStack {
@@ -127,7 +130,7 @@ struct TradeView: View {
 
     private var portraitPage: some View {
         ScrollView {
-            VStack(spacing: 10) {
+            VStack(spacing: Self.spacing) {
                 if let m = model.selectedMarket {
                     TradeHeader(market: m)
                     switch model.tradeLayout {
@@ -252,10 +255,11 @@ struct TradeView: View {
 
     @ViewBuilder
     private func chartSection(_ m: Market) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 0) {
             // Full screen is in the navigation bar except in the classic layout (its bar button toggles the chart).
             ChartToolbar(onFullScreen: model.tradeLayout == .classic ? { chartFullScreen = true } : nil,
                          onIndicators: { showIndicators = true })
+                .padding(.bottom, 4)
             PriceChartView(market: m, inScrollingPage: true)
                 .frame(height: chartHeight)
                 .padding(.horizontal, 6)
@@ -272,7 +276,7 @@ struct TradeView: View {
 
     /// Drag to change the chart height (persisted).
     private var resizeHandle: some View {
-        GrabBar(height: 16)
+        GrabBar()
             .highPriorityGesture(
                 // Global coordinates: the handle moves while the chart resizes, so local translation would oscillate.
                 DragGesture(minimumDistance: 2, coordinateSpace: .global)
@@ -287,20 +291,19 @@ struct TradeView: View {
                     }
             )
             .accessibilityLabel(L("Resize chart"))
+            .padding(.bottom, -Self.spacing)
     }
 }
 
-/// Handle under a part of the trade screen that can be dragged taller.
+/// Handle between two parts of the trade screen. It sits close to both and is easier to hit than it looks.
 struct GrabBar: View {
-    let height: CGFloat
-
     var body: some View {
         ZStack {
-            Color.clear.frame(height: height)
+            Color.clear.frame(height: 12)
             Capsule().fill(Color.hlMuted.opacity(0.28)).frame(width: 36, height: 4)
         }
         .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
+        .contentShape(Rectangle().inset(by: -8))
         .accessibilityElement()
     }
 }

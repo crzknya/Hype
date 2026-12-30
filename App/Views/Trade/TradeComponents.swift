@@ -49,68 +49,66 @@ struct MarketDataTabs: View {
     }
 }
 
-/// Order book and public trades side by side, row by row.
+/// Order book and public trades side by side. The rows share the height given to the view.
 struct BookBesideTrades: View {
     let market: Market
     /// Price levels on each side of the book.
     let rows: Int
-    /// The rows share the height given to the view.
-    var fill = false
     let onExpand: (Int) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 4) {
-                title(L("Book")) { expandButton { onExpand(0) } }
-                OrderBookPanel(market: market, rows: rows, fill: fill)
+                HStack(spacing: 2) {
+                    Text(L("Book")).font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    expandButton { onExpand(0) }
+                }
+                .panelTitle(height: 26)
+                OrderBookPanel(market: market, rows: rows, fill: true)
             }
             VStack(spacing: 4) {
-                title(L("Trades")) {
-                    TradeFilterMenu()
-                    expandButton { onExpand(1) }
-                }
+                TradesTitle { onExpand(1) }.panelTitle(height: 26)
                 // As tall as the book: two rows a level, and one more for its middle row.
-                TradesPanel(market: market, limit: rows * 2 + 1, besideBook: true, fill: fill)
+                TradesPanel(market: market, limit: rows * 2 + 1, besideBook: true, fill: true)
             }
         }
-    }
-
-    private func title(_ text: String, @ViewBuilder buttons: () -> some View) -> some View {
-        HStack(spacing: 2) {
-            Text(text).font(.system(size: 14, weight: .semibold))
-            Spacer()
-            buttons()
-        }
-        .frame(height: 26)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.hlMuted.opacity(0.15)).frame(height: 0.5) }
     }
 }
 
-/// The same with a handle below that sets the number of price levels.
+/// Bids, asks and public trades in three columns, a level and a trade in each row, for the all-in-one layout.
+/// The handle below sets the number of rows.
 struct BookAndTrades: View {
     @Environment(AppModel.self) private var model
     let market: Market
     let onExpand: (Int) -> Void
-    @AppStorage("bookTradesRows") private var rows = 4
+    @AppStorage("allInOneRows") private var rows = 10
     @State private var dragStart: Int?
 
     var body: some View {
-        VStack(spacing: 2) {
-            BookBesideTrades(market: market, rows: rows, onExpand: onExpand)
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                SideBySideBook(market: market, rows: rows, dense: true, onExpand: { onExpand(0) })
+                VStack(spacing: 2) {
+                    TradesTitle { onExpand(1) }.panelTitle(height: 24)
+                    TradesPanel(market: market, limit: rows, dense: true)
+                }
+                .frame(width: 142)
+            }
             handle
         }
     }
 
     private var handle: some View {
-        GrabBar(height: 16)
+        GrabBar()
             .highPriorityGesture(
                 // Global coordinates: the handle moves along with the rows it adds.
                 DragGesture(minimumDistance: 2, coordinateSpace: .global)
                     .onChanged { v in
                         let start = dragStart ?? rows
                         dragStart = start
-                        // A level more is a row of 18 points on both sides.
-                        let new = min(15, max(3, start + Int((v.translation.height / 36).rounded())))
+                        // The exchange sends 20 levels a side.
+                        let new = min(20, max(4, start + Int((v.translation.height / 16).rounded())))
                         if new != rows {
                             rows = new
                             Haptics.tap(enabled: model.haptics)
@@ -119,6 +117,29 @@ struct BookAndTrades: View {
                     .onEnded { _ in dragStart = nil }
             )
             .accessibilityLabel(L("Resize the order book"))
+            .padding(.bottom, -TradeView.spacing)
+    }
+}
+
+private struct TradesTitle: View {
+    let onExpand: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(L("Trades")).font(.system(size: 14, weight: .semibold)).minimumScaleFactor(0.8)
+            TradeFilterMenu()
+            Spacer(minLength: 0)
+            expandButton(onExpand)
+        }
+        .lineLimit(1)
+    }
+}
+
+private extension View {
+    /// Title row of the book or the trades: a fixed height and a line under it.
+    func panelTitle(height: CGFloat) -> some View {
+        frame(height: height)
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.hlMuted.opacity(0.15)).frame(height: 0.5) }
     }
 }
 
@@ -157,71 +178,106 @@ struct SideBySideBook: View {
     @Environment(AppModel.self) private var model
     let market: Market
     var rows = 12
+    /// One title row instead of the headers, and lower rows.
+    var dense = false
     var onExpand: (() -> Void)? = nil
     @State private var showUsd = false
 
     var body: some View {
-        @Bindable var model = model
         let bids = Array(model.book.bids.prefix(rows))
         let asks = Array(model.book.asks.prefix(rows))
         let bidCum = cumulative(bids), askCum = cumulative(asks)
         let maxCum = max(bidCum.last ?? 0, askCum.last ?? 0, 1e-12)
         let dec = market.priceDecimals(model.mid(market.id))
-        VStack(spacing: 4) {
-            HStack {
-                Menu {
-                    Picker(L("Grouping"), selection: $model.bookSigFigs) {
-                        Text(L("No grouping")).tag(Int?.none)
-                        Text(L("5 digits")).tag(Int?.some(5))
-                        Text(L("4 digits")).tag(Int?.some(4))
-                        Text(L("3 digits")).tag(Int?.some(3))
-                        Text(L("2 digits")).tag(Int?.some(2))
-                    }
-                } label: {
-                    Label(L("Grouping"), systemImage: "line.3.horizontal.decrease")
-                        .labelStyle(.iconOnly)
-                        .frame(width: 28, height: 22)
-                }
-                Spacer()
-                if let mid = model.topMid {
-                    Text(Fmt.price(mid, decimals: dec)).font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.primary)
-                    if let s = model.topSpread, mid > 0 {
-                        Text(Fmt.pct(s / mid, 3, signed: false)).font(.system(size: 10)).foregroundStyle(Color.hlMuted)
-                    }
-                }
-                BookAgeBadge()
-                Spacer()
-                Button { showUsd.toggle() } label: {
-                    Text(showUsd ? "USD" : market.base).font(.system(size: 11, weight: .semibold))
-                        .frame(minWidth: 28, minHeight: 22)
-                }
-                if let onExpand { expandButton(onExpand) }
-            }
-            .foregroundStyle(Color.hlMuted)
-            HStack(spacing: 6) {
-                Text(L("Bids")).foregroundStyle(Color.hlGreen).frame(maxWidth: .infinity, alignment: .leading)
-                Text(L("Asks")).foregroundStyle(Color.hlRed).frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .font(.system(size: 10, weight: .semibold))
-            if let imb = QuantMath.imbalance(model.book) {
-                ImbalanceBar(bidShare: imb)
-            }
-            HStack(alignment: .top, spacing: 6) {
+        VStack(spacing: dense ? 2 : 4) {
+            if dense { titleRow } else { header(dec: dec) }
+            HStack(alignment: .top, spacing: dense ? 4 : 6) {
                 VStack(spacing: 1) {
                     ForEach(Array(bids.enumerated()), id: \.element.id) { i, l in
                         row(l, cum: bidCum[i], maxCum: maxCum, isBid: true, dec: dec)
                     }
-                    ForEach(0..<max(0, rows - bids.count), id: \.self) { _ in Color.clear.frame(height: 20) }
+                    ForEach(0..<max(0, rows - bids.count), id: \.self) { _ in Color.clear.frame(height: rowHeight) }
                 }
                 VStack(spacing: 1) {
                     ForEach(Array(asks.enumerated()), id: \.element.id) { i, l in
                         row(l, cum: askCum[i], maxCum: maxCum, isBid: false, dec: dec)
                     }
-                    ForEach(0..<max(0, rows - asks.count), id: \.self) { _ in Color.clear.frame(height: 20) }
+                    ForEach(0..<max(0, rows - asks.count), id: \.self) { _ in Color.clear.frame(height: rowHeight) }
                 }
             }
             if bids.isEmpty && asks.isEmpty { ProgressView().padding() }
+        }
+    }
+
+    private var rowHeight: CGFloat { dense ? 15 : 20 }
+
+    private var titleRow: some View {
+        HStack(spacing: 6) {
+            groupingMenu {
+                HStack(spacing: 6) {
+                    Text(L("Book")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.primary)
+                    Image(systemName: "line.3.horizontal.decrease").font(.system(size: 10)).foregroundStyle(Color.hlMuted)
+                }
+            }
+            BookAgeBadge()
+            Spacer(minLength: 0)
+            Button { showUsd.toggle() } label: {
+                Text(showUsd ? "USD" : market.base).font(.system(size: 11)).foregroundStyle(Color.hlMuted)
+                    .frame(minWidth: 28, minHeight: 22, alignment: .trailing)
+            }
+            if let onExpand { expandButton(onExpand) }
+        }
+        .lineLimit(1)
+        .panelTitle(height: 24)
+    }
+
+    @ViewBuilder
+    private func header(dec: Int) -> some View {
+        HStack {
+            groupingMenu {
+                Label(L("Grouping"), systemImage: "line.3.horizontal.decrease")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 28, height: 22)
+            }
+            Spacer()
+            if let mid = model.topMid {
+                Text(Fmt.price(mid, decimals: dec)).font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.primary)
+                if let s = model.topSpread, mid > 0 {
+                    Text(Fmt.pct(s / mid, 3, signed: false)).font(.system(size: 10)).foregroundStyle(Color.hlMuted)
+                }
+            }
+            BookAgeBadge()
+            Spacer()
+            Button { showUsd.toggle() } label: {
+                Text(showUsd ? "USD" : market.base).font(.system(size: 11, weight: .semibold))
+                    .frame(minWidth: 28, minHeight: 22)
+            }
+            if let onExpand { expandButton(onExpand) }
+        }
+        .foregroundStyle(Color.hlMuted)
+        HStack(spacing: 6) {
+            Text(L("Bids")).foregroundStyle(Color.hlGreen).frame(maxWidth: .infinity, alignment: .leading)
+            Text(L("Asks")).foregroundStyle(Color.hlRed).frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .font(.system(size: 10, weight: .semibold))
+        if let imb = QuantMath.imbalance(model.book) {
+            ImbalanceBar(bidShare: imb)
+        }
+    }
+
+    private func groupingMenu(@ViewBuilder _ label: () -> some View) -> some View {
+        @Bindable var model = model
+        return Menu {
+            Picker(L("Grouping"), selection: $model.bookSigFigs) {
+                Text(L("No grouping")).tag(Int?.none)
+                Text(L("5 digits")).tag(Int?.some(5))
+                Text(L("4 digits")).tag(Int?.some(4))
+                Text(L("3 digits")).tag(Int?.some(3))
+                Text(L("2 digits")).tag(Int?.some(2))
+            }
+        } label: {
+            label()
         }
     }
 
@@ -250,13 +306,13 @@ struct SideBySideBook: View {
                         Text(amount(l))
                     }
                 }
-                .padding(.horizontal, 4)
-                .font(.system(size: 12, design: .monospaced))
+                .padding(.horizontal, dense ? 1 : 4)
+                .font(.system(size: dense ? 11 : 12, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             }
         }
-        .frame(height: 20)
+        .frame(height: rowHeight)
         .contentShape(Rectangle())
         .onTapGesture {
             model.pendingPrice = l.px

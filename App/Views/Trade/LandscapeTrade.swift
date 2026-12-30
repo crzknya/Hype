@@ -176,26 +176,22 @@ struct LandscapeTrade: View {
 
     /// Drag to share the height between the chart and the tables (persisted).
     private var handle: some View {
-        ZStack {
-            Color.clear.frame(height: 10)
-            Capsule().fill(Color.hlMuted.opacity(0.28)).frame(width: 36, height: 4)
-        }
-        .frame(maxWidth: .infinity)
-        // Easier to hit than it looks.
-        .contentShape(Rectangle().inset(by: -6))
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                .onChanged { v in
-                    let start = dragStart ?? Double(shownTablesHeight)
-                    dragStart = start
-                    tablesHeight = min(max(48, start - v.translation.height), max(48, Double(chartColumnHeight) * 0.5 - 44))
-                }
-                .onEnded { _ in
-                    dragStart = nil
-                    Haptics.tap(enabled: model.haptics)
-                }
-        )
-        .accessibilityLabel(L("Resize chart"))
+        GrabBar()
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { v in
+                        let start = dragStart ?? Double(shownTablesHeight)
+                        dragStart = start
+                        tablesHeight = min(max(48, start - v.translation.height), max(48, Double(chartColumnHeight) * 0.5 - 44))
+                    }
+                    .onEnded { _ in
+                        dragStart = nil
+                        Haptics.tap(enabled: model.haptics)
+                    }
+            )
+            .accessibilityLabel(L("Resize chart"))
+            // No gaps between the chart, the handle and the tabs.
+            .padding(.vertical, -4)
     }
 
     // MARK: Order form
@@ -338,7 +334,7 @@ private struct LandscapeBook: View {
 
     var body: some View {
         Group {
-            if both { BookBesideTrades(market: market, rows: rows, fill: true, onExpand: onDepth) } else { tabs }
+            if both { BookBesideTrades(market: market, rows: rows, onExpand: onDepth) } else { tabs }
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()

@@ -170,8 +170,10 @@ struct TradesPanel: View {
     let market: Market
     var limit = 22
     var wide = false
-    /// Beside the order book: its type size and row height.
+    /// Beside the order book: its type size.
     var besideBook = false
+    /// Under a title with the filter: no column names, and lower rows.
+    var dense = false
     /// The rows share the height given to the panel.
     var fill = false
     @State private var picked: PublicTrade?
@@ -179,7 +181,7 @@ struct TradesPanel: View {
     var body: some View {
         let trades = model.visibleTrades
         VStack(spacing: 1) {
-            if wide { wideHeader } else { compactHeader }
+            if wide { wideHeader } else if !dense { compactHeader }
             ForEach(trades.prefix(limit)) { t in
                 Group {
                     if wide { wideRow(t) } else { compactRow(t) }
@@ -242,10 +244,10 @@ struct TradesPanel: View {
             Text(Fmt.compact(t.sz))
             Text(String(Fmt.time(t.time).suffix(5))).foregroundStyle(Color.hlMuted).frame(width: 40, alignment: .trailing)
         }
-        .font(.system(size: besideBook ? 11 : 10, design: .monospaced))
+        .font(.system(size: besideBook || dense ? 11 : 10, design: .monospaced))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .rowHeight(besideBook ? 17 : 16, fill: fill)
+        .rowHeight(dense ? 15 : 16, fill: fill)
     }
 
     /// Full-screen: four evenly spread columns.
