@@ -4,8 +4,8 @@ SwiftUI-приложение (iOS 17+) для торговли на Hyperliquid 
 
 ## Установка (gbox)
 
-1. Откройте вкладку **Actions** репозитория → последний успешный запуск **iOS** → скачайте артефакт `Hype-unsigned-ipa` (внутри `Hype.ipa`).
-2. Импортируйте `Hype.ipa` в gbox и подпишите своим сертификатом.
+1. Откройте на [Codemagic](https://codemagic.io) последнюю успешную сборку **Unsigned IPA** → скачайте из артефактов `Hype-1.0.N-unsigned-ipa.zip` (внутри `Hype-1.0.N.ipa`). Запасной вариант: вкладка **Actions** репозитория → **iOS** → **Run workflow**.
+2. Импортируйте `Hype-1.0.N.ipa` в gbox или Feather и подпишите своим сертификатом.
 3. Установите и запустите.
 
 IPA собирается без подписи (`CODE_SIGNING_ALLOWED=NO`), bundle id — `com.hype.trader` (gbox может его заменить).

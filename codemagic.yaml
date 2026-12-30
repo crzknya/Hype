@@ -1,4 +1,4 @@
-# Unsigned IPA built by Codemagic, which has its own Macs. Same steps as .github/workflows/ios.yml.
+# Unsigned IPA built by Codemagic on every push. Same steps as the reserve in .github/workflows/ios.yml.
 workflows:
   unsigned-ipa:
     name: Unsigned IPA

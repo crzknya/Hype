@@ -1,10 +1,10 @@
 name: iOS
 
+# Codemagic builds the IPA on every push (codemagic.yaml). This one is the reserve, started by hand.
 on:
-  push:
   workflow_dispatch:
 
-# A newer push to the same branch cancels builds that are still queued or running.
+# A newer run on the same branch cancels builds that are still queued or running.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
