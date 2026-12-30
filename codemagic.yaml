@@ -1,0 +1,56 @@
+# Unsigned IPA built by Codemagic, which has its own Macs. Same steps as .github/workflows/ios.yml.
+workflows:
+  unsigned-ipa:
+    name: Unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: 26.3
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: '*'
+          include: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Version
+        # Builds here are numbered from 501, so they never share a version with the ones from GitHub.
+        script: |
+          xcodebuild -version
+          echo "HYPE_BUILD=$((500 + BUILD_NUMBER))" >> "$CM_ENV"
+      - name: Check localization keys
+        script: python3 tools/check_localization.py
+      - name: Test HyperCore (signing vs Python SDK vectors)
+        script: cd HyperCore && swift test
+      - name: Generate project
+        script: |
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          xcodegen generate
+      - name: Build (unsigned)
+        script: |
+          xcodebuild \
+            -project Hype.xcodeproj \
+            -scheme Hype \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="1.0.$HYPE_BUILD" CURRENT_PROJECT_VERSION="$HYPE_BUILD" \
+            HYPE_COMMIT="$(git rev-parse --short=7 HEAD)" \
+            build > build.log 2>&1 || true
+          grep -E "error:|\*\* BUILD" build.log | sort -u | head -80 || true
+          test -f build/Build/Products/Release-iphoneos/Hype.app/Hype || { tail -40 build.log; exit 1; }
+      - name: Package IPA
+        script: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Hype.app Payload/
+          zip -qry "Hype-1.0.$HYPE_BUILD.ipa" Payload
+          ls -lh "Hype-1.0.$HYPE_BUILD.ipa"
+          test "$(stat -f%z "Hype-1.0.$HYPE_BUILD.ipa")" -gt 100000
+    artifacts:
+      - Hype-*.ipa
+      - build.log
