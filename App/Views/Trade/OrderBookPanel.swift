@@ -1,11 +1,19 @@
 import SwiftUI
 import HyperCore
 
+private extension View {
+    /// A row of the book or the trades: its own height, or an equal share of what the panel gets.
+    func rowHeight(_ height: CGFloat, fill: Bool) -> some View {
+        frame(minHeight: fill ? 13 : height, maxHeight: fill ? 22 : height)
+    }
+}
+
 struct OrderBookPanel: View {
     @Environment(AppModel.self) private var model
     let market: Market
     var rows = 10
     var wide = false                 // full-screen layout: extra Total column, larger font
+    var fill = false                 // the rows share the height given to the panel
     var onPick: (() -> Void)? = nil  // called after a price is tapped
     @State private var showUsd = false
 
@@ -49,7 +57,7 @@ struct OrderBookPanel: View {
 
             // Fixed row count so the panel never changes height when a side is thin (not in full screen: the
             // exchange sends 20 levels a side, padding to 30 left a blank screen above the asks).
-            ForEach(0..<(wide ? 0 : max(0, rows - asks.count)), id: \.self) { _ in Color.clear.frame(height: wide ? 20 : 17) }
+            ForEach(0..<(wide ? 0 : max(0, rows - asks.count)), id: \.self) { _ in Color.clear.rowHeight(17, fill: fill) }
             ForEach(Array(asks.enumerated().reversed()), id: \.element.id) { i, l in
                 row(l, cum: askCum[i], maxCum: maxCum, isBid: false, dec: dec)
             }
@@ -67,7 +75,7 @@ struct OrderBookPanel: View {
             ForEach(Array(bids.enumerated()), id: \.element.id) { i, l in
                 row(l, cum: bidCum[i], maxCum: maxCum, isBid: true, dec: dec)
             }
-            ForEach(0..<(wide ? 0 : max(0, rows - bids.count)), id: \.self) { _ in Color.clear.frame(height: wide ? 20 : 17) }
+            ForEach(0..<(wide ? 0 : max(0, rows - bids.count)), id: \.self) { _ in Color.clear.rowHeight(17, fill: fill) }
             if model.book.bids.isEmpty && model.book.asks.isEmpty {
                 ProgressView().padding()
             }
@@ -113,7 +121,7 @@ struct OrderBookPanel: View {
                 .minimumScaleFactor(0.7)
             }
         }
-        .frame(height: wide ? 20 : 17)
+        .rowHeight(wide ? 20 : 17, fill: fill)
         .contentShape(Rectangle())
         .onTapGesture {
             model.pendingPrice = l.px
@@ -164,6 +172,8 @@ struct TradesPanel: View {
     var wide = false
     /// Beside the order book: its type size and row height.
     var besideBook = false
+    /// The rows share the height given to the panel.
+    var fill = false
     @State private var picked: PublicTrade?
 
     var body: some View {
@@ -180,6 +190,10 @@ struct TradesPanel: View {
                     picked = t
                     Haptics.tap(enabled: model.haptics)
                 }
+            }
+            if fill && !trades.isEmpty {
+                // Few trades yet: the rows keep the height they will have in a full list.
+                ForEach(0..<max(0, limit - trades.count), id: \.self) { _ in Color.clear.rowHeight(17, fill: true) }
             }
             if model.trades.isEmpty {
                 ProgressView().padding()
@@ -231,7 +245,7 @@ struct TradesPanel: View {
         .font(.system(size: besideBook ? 11 : 10, design: .monospaced))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .frame(height: besideBook ? 17 : 16)
+        .rowHeight(besideBook ? 17 : 16, fill: fill)
     }
 
     /// Full-screen: four evenly spread columns.

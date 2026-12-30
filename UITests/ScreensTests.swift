@@ -55,6 +55,7 @@ final class ScreensTests: XCTestCase {
         tap(app.buttons["Order form"].firstMatch)
         tap(both)
         shot("32-book-and-trades")
+        frames("book-and-trades.txt")
         tap(app.buttons["Order form"].firstMatch)
         shot("33-form-back")
 

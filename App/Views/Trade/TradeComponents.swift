@@ -54,13 +54,15 @@ struct BookBesideTrades: View {
     let market: Market
     /// Price levels on each side of the book.
     let rows: Int
+    /// The rows share the height given to the view.
+    var fill = false
     let onExpand: (Int) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 4) {
                 title(L("Book")) { expandButton { onExpand(0) } }
-                OrderBookPanel(market: market, rows: rows)
+                OrderBookPanel(market: market, rows: rows, fill: fill)
             }
             VStack(spacing: 4) {
                 title(L("Trades")) {
@@ -68,7 +70,7 @@ struct BookBesideTrades: View {
                     expandButton { onExpand(1) }
                 }
                 // As tall as the book: two rows a level, and one more for its middle row.
-                TradesPanel(market: market, limit: rows * 2 + 1, besideBook: true)
+                TradesPanel(market: market, limit: rows * 2 + 1, besideBook: true, fill: fill)
             }
         }
     }

@@ -332,12 +332,13 @@ private struct LandscapeBook: View {
     @AppStorage("landscapeBookTab") private var tab = 0
     @State private var height: CGFloat = 0
 
-    /// 18 points a row on each side; the tabs, the header and the middle row take about 78.
-    private var rows: Int { min(20, max(3, Int((height - 78) / 36))) }
+    /// About 16.5 points a row; the titles, the header and the middle row take the rest. The rows then share
+    /// the height exactly, so the columns end at the bottom of the page.
+    private var rows: Int { min(20, max(3, Int(((height - (both ? 64 : 74)) / 33).rounded()))) }
 
     var body: some View {
         Group {
-            if both { BookBesideTrades(market: market, rows: rows, onExpand: onDepth) } else { tabs }
+            if both { BookBesideTrades(market: market, rows: rows, fill: true, onExpand: onDepth) } else { tabs }
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()
@@ -360,10 +361,10 @@ private struct LandscapeBook: View {
                 .accessibilityLabel(L("Full screen"))
             }
             if tab == 0 {
-                OrderBookPanel(market: market, rows: rows)
+                OrderBookPanel(market: market, rows: rows, fill: true)
             } else {
                 HStack { TradeFilterMenu(); Spacer() }
-                TradesPanel(market: market, limit: max(4, Int((height - 72) / 17)))
+                TradesPanel(market: market, limit: max(4, Int((height - 72) / 16)), fill: true)
             }
         }
     }
