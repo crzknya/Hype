@@ -22,6 +22,8 @@ struct LandscapeTrade: View {
     @State private var chartColumnHeight: CGFloat = 0
     @State private var trailingInset: CGFloat = 0
     @State private var cutoutOnLeft = false
+    @State private var pageSize: CGSize = .zero
+    @State private var keyboardHeight: CGFloat = 0
 
     enum Table: Hashable { case positions, orders, fills, funding }
 
@@ -29,6 +31,34 @@ struct LandscapeTrade: View {
     private let edge: CGFloat = 14
 
     var body: some View {
+        // The page keeps the full height of the screen while the keyboard is up; a geometry reader pins it to the top.
+        GeometryReader { g in
+            let height = max(g.size.height, pageSize.height)
+            page(height: height)
+                .frame(width: g.size.width, height: height, alignment: .top)
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { s in
+            if s.width != pageSize.width || s.height > pageSize.height { pageSize = s }
+        }
+        .ignoresSafeArea(.keyboard)
+        .ignoresSafeArea(.container, edges: [.top, .bottom, .trailing])
+        .background {
+            Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { trailingInset = $0 }
+        }
+        .persistentSystemOverlays(.hidden)
+        .onAppear { UIDevice.current.beginGeneratingDeviceOrientationNotifications() }
+        .onDisappear { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
+        .task { await followCutout() }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            Task { await followCutout() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { followKeyboard($0) }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in
+            Task { await FocusedField.scrollIntoView() }
+        }
+    }
+
+    private func page(height: CGFloat) -> some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(spacing: 4) {
                 LandscapeHeader(market: market, showBook: $showBook, showForm: $showForm, onPickMarket: onPickMarket)
@@ -41,30 +71,25 @@ struct LandscapeTrade: View {
                     }
                 }
             }
-            .padding(.top, edge)
-            .padding(.bottom, edge)
-            // Only the order form moves for the keyboard; the chart stays where it is.
-            .ignoresSafeArea(.keyboard)
+            .padding(.vertical, edge)
+            .frame(height: height)
             if showForm {
+                // Only the order form makes room for the keyboard; the chart stays where it is.
                 orderColumn
-                    .frame(width: 240)
+                    .frame(width: 240, height: max(120, height - keyboardHeight))
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
         // The system keeps the same inset on both sides. The side without the cut-out only has round corners.
         .padding(.trailing, cutoutOnLeft ? min(trailingInset, 24) : trailingInset)
         .padding(.trailing, trailingInset > 0 ? 0 : 10)
-        .ignoresSafeArea(.container, edges: [.top, .bottom, .trailing])
-        .background {
-            Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { trailingInset = $0 }
-        }
-        .persistentSystemOverlays(.hidden)
-        .onAppear { UIDevice.current.beginGeneratingDeviceOrientationNotifications() }
-        .onDisappear { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
-        .task { await followCutout() }
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-            Task { await followCutout() }
-        }
+    }
+
+    private func followKeyboard(_ note: Notification) {
+        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        // The page reaches the bottom of the screen, so the keyboard covers this much of it.
+        let covered = end.minY > 0 ? max(0, pageSize.height - end.minY) : 0
+        withAnimation(.easeOut(duration: 0.25)) { keyboardHeight = covered }
     }
 
     /// The interface turns a moment after the phone does.
@@ -178,7 +203,7 @@ struct LandscapeTrade: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             OrderActionBar(bar: bar, inColumn: true)
-                .padding(.bottom, edge)
+                .padding(.bottom, keyboardHeight > 0 ? 6 : edge)
                 .background(Color.hlBg.opacity(0.96))
         }
     }
@@ -317,4 +342,31 @@ private struct LandscapeBook: View {
         .clipped()
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
     }
+}
+
+/// Scrolls the field being edited into view where the layout, not the system, makes room for the keyboard.
+@MainActor
+private enum FocusedField {
+    static func scrollIntoView() async {
+        // The form gets its new height first.
+        try? await Task.sleep(for: .milliseconds(300))
+        guard let field = UIResponder.editing as? UIView else { return }
+        var view = field.superview
+        while let v = view, !(v is UIScrollView) { view = v.superview }
+        guard let scroll = view as? UIScrollView else { return }
+        scroll.scrollRectToVisible(field.convert(field.bounds, to: scroll).insetBy(dx: 0, dy: -18), animated: true)
+    }
+}
+
+private extension UIResponder {
+    private static weak var captured: UIResponder?
+
+    /// The first responder: the action goes to it when it has no target.
+    static var editing: UIResponder? {
+        captured = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.hlCapture), to: nil, from: nil, for: nil)
+        return captured
+    }
+
+    @objc func hlCapture() { UIResponder.captured = self }
 }

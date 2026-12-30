@@ -10,15 +10,16 @@ struct RootView: View {
             Group {
                 if landscape {
                     // The tab bar would take a fifth of the height: a rail beside the camera cut-out instead.
-                    HStack(spacing: 0) {
+                    HStack(alignment: .top, spacing: 0) {
                         LandscapeRail(selection: tabSelection)
                             .frame(width: max(insets.leading, 52))
-                            .ignoresSafeArea(.keyboard)
                             // The tab view fills the side inset too and would cover the rail.
                             .zIndex(1)
                         tabs(barHidden: true)
                     }
                     .ignoresSafeArea(.container, edges: .leading)
+                    // The screens make room for the keyboard themselves; moving their container too pushed them off the top.
+                    .ignoresSafeArea(.keyboard)
                 } else {
                     tabs(barHidden: false)
                 }

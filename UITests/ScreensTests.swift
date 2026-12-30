@@ -16,7 +16,7 @@ final class ScreensTests: XCTestCase {
         launch(["tradeLayout": "landscape"])
         open("Trade", wait: 10)
         shot("01-trade")
-        try? app.debugDescription.write(to: dir.appendingPathComponent("trade.txt"), atomically: true, encoding: .utf8)
+        frames("trade.txt")
 
         XCUIDevice.shared.orientation = .landscapeRight
         sleep(3)
@@ -26,7 +26,16 @@ final class ScreensTests: XCTestCase {
 
         tap(app.textFields.firstMatch)
         shot("03-trade-keyboard")
+        frames("keyboard.txt")
         tap(app.buttons["Done"].firstMatch)
+        // The form's checkbox; the positions' buttons come first.
+        let tpsl = app.buttons.matching(identifier: "TP/SL")
+        tap(tpsl.element(boundBy: max(0, tpsl.count - 1)))
+        tap(app.textFields.element(boundBy: 2))
+        shot("16-trade-tp-keyboard")
+        tap(app.buttons["Done"].firstMatch)
+        shot("17-trade-after-keyboard")
+        tap(tpsl.element(boundBy: max(0, tpsl.count - 1)))
 
         tap(app.buttons["Hide the tables"].firstMatch)
         tap(app.buttons["Order book"].firstMatch)
@@ -46,6 +55,9 @@ final class ScreensTests: XCTestCase {
 
         open("Markets")
         shot("07-markets")
+        tap(app.textFields.firstMatch)
+        shot("18-markets-keyboard")
+        app.typeText("\n")
         open("Portfolio")
         shot("08-portfolio")
         open("Tools")
@@ -98,6 +110,11 @@ final class ScreensTests: XCTestCase {
         guard e.waitForExistence(timeout: 5) else { XCTFail("Not on screen: \(e)"); return }
         e.tap()
         sleep(1)
+    }
+
+    /// Where everything is, for the log.
+    private func frames(_ name: String) {
+        try? app.debugDescription.write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
     }
 
     private func shot(_ name: String) {

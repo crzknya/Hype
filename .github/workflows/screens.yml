@@ -14,7 +14,7 @@ permissions:
 jobs:
   screens:
     if: contains(github.event.head_commit.message, '[screens]')
-    runs-on: ${{ github.run_attempt > 1 && 'macos-26-intel' || 'macos-26' }}
+    runs-on: ${{ github.run_attempt > 2 && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
