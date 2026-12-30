@@ -114,6 +114,25 @@ final class ScreensTests: XCTestCase {
         shot("14-portrait-settings")
     }
 
+    /// Position cards fold to the two lines of the landscape layout, all at once or one by one.
+    func testFoldedPositions() {
+        launch(["tradeLayout": "sheet", "positionsFolded": "NO"])
+        tap(app.tabBars.buttons["Trade"].firstMatch)
+        sleep(6)
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Positions'")).firstMatch)
+        app.swipeUp()
+        shot("25-cards")
+        tap(app.buttons["Fold the cards"].firstMatch)
+        shot("26-cards-folded")
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS '%' AND label CONTAINS '$'")).firstMatch)
+        shot("27-one-card-open")
+        tap(app.tabBars.buttons["Portfolio"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Positions'")).firstMatch)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        shot("28-portfolio-folded")
+    }
+
     // MARK: Helpers
 
     /// Settings go in as launch arguments, which UserDefaults reads before the saved ones.

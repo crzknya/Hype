@@ -375,9 +375,10 @@ struct PortfolioView: View {
         case .positions:
             if model.positions.isEmpty { EmptyState(text: L("No open positions")) }
             else {
-                if model.canTrade {
-                    HStack {
-                        Spacer()
+                HStack {
+                    Spacer()
+                    FoldAllButton().padding(.trailing, 10)
+                    if model.canTrade {
                         Button(L("Close all positions")) {
                             pending = PendingConfirm(title: L("Close all positions"),
                                                      message: L("Market close of all positions: {0}", model.positions.count),
@@ -386,7 +387,7 @@ struct PortfolioView: View {
                             .font(.caption.bold()).foregroundStyle(Color.hlRed)
                     }
                 }
-                ForEach(model.positions) { PositionRow(position: $0) }
+                ForEach(model.positions) { PositionRow(position: $0, narrow: model.landscape) }
             }
         case .orders:
             ChaseList()

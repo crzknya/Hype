@@ -4,8 +4,10 @@ import HyperCore
 struct PositionRow: View {
     @Environment(AppModel.self) private var model
     let position: Position
-    /// Two lines for the landscape trade screen.
+    /// Landscape trade screen: always folded to two lines. Elsewhere the user folds the cards.
     var compact = false
+    /// Half of the screen: a folded card keeps its buttons in the menu.
+    var narrow = false
     @State private var sheet: PositionSheet?
     @State private var pending: PendingConfirm?
 
@@ -17,7 +19,7 @@ struct PositionRow: View {
     var body: some View {
         let p = position
         Group {
-            if compact { compactCard } else { fullCard }
+            if compact || model.isFolded(p.coin) { compactCard } else { fullCard }
         }
         .confirmDialog($pending)
         .sheet(item: $sheet) { s in
@@ -39,7 +41,7 @@ struct PositionRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
                         Text(model.displayName(p.coin)).font(.system(size: 13, weight: .semibold))
-                        SideBadge(isLong: p.isLong)
+                        SideBadge(isLong: p.isLong).fixedSize()
                         Text("\(Fmt.num(p.size, m?.szDecimals ?? 4)) · \(p.leverage)x").font(.system(size: 11, design: .monospaced))
                     }
                     HStack(spacing: 6) {
@@ -56,14 +58,16 @@ struct PositionRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(Fmt.signedUsd(p.unrealizedPnl)).font(.system(size: 13, weight: .bold, design: .monospaced))
-                Text(Fmt.pct(p.returnOnEquity)).font(.system(size: 10, design: .monospaced))
-            }
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(Color.pnl(p.unrealizedPnl))
-            if model.canTrade {
+            if compact { pnl(13, 10) } else { foldButton { pnl(13, 10, chevron: "chevron.down") } }
+            if model.canTrade && narrow && !compact {
+                Menu {
+                    Button(L("Close")) { confirmClose(1) }
+                    Button("TP/SL") { sheet = .tpsl }
+                    Button(L("Limit")) { sheet = .close }
+                    Button("Chase") { confirmChaseClose(p, m) }
+                    menuItems(p, m)
+                } label: { menuIcon }
+            } else if model.canTrade {
                 HStack(spacing: 4) {
                     actionButton(L("Close"), color: closeColor) { confirmClose(1) }
                     actionButton("TP/SL") { sheet = .tpsl }
@@ -73,10 +77,11 @@ struct PositionRow: View {
                         menuItems(p, m)
                     } label: { menuIcon }
                 }
-                .frame(width: 154)
+                .frame(width: compact ? 154 : 146)
             }
         }
-        .padding(.horizontal, 10)
+        // The portrait screen is a little narrower than the landscape column.
+        .padding(.horizontal, compact ? 10 : 8)
         .padding(.vertical, 6)
         .themedCard()
     }
@@ -96,14 +101,15 @@ struct PositionRow: View {
                     }
                 }
                 .buttonStyle(.plain)
-                SideBadge(isLong: p.isLong)
-                Badge(text: "\(p.leverage)x \(p.leverageType == "isolated" ? "Iso" : "Cross")", color: .hlMuted)
-                Spacer()
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(Fmt.signedUsd(p.unrealizedPnl)).font(.system(size: 15, weight: .bold, design: .monospaced))
-                    Text(Fmt.pct(p.returnOnEquity)).font(.system(size: 11, design: .monospaced))
+                // The rest of the header folds the card.
+                foldButton {
+                    HStack(spacing: 6) {
+                        SideBadge(isLong: p.isLong)
+                        Badge(text: "\(p.leverage)x \(p.leverageType == "isolated" ? "Iso" : "Cross")", color: .hlMuted)
+                        Spacer()
+                        pnl(15, 11, chevron: "chevron.up")
+                    }
                 }
-                .foregroundStyle(Color.pnl(p.unrealizedPnl))
             }
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
                 GridRow {
@@ -146,6 +152,30 @@ struct PositionRow: View {
         }
         .padding(12)
         .themedCard()
+    }
+
+    /// Profit in dollars over the return; the arrow stands before the return, so that the card needs no extra width.
+    private func pnl(_ size: CGFloat, _ small: CGFloat, chevron: String? = nil) -> some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            Text(Fmt.signedUsd(position.unrealizedPnl)).font(.system(size: size, weight: .bold, design: .monospaced))
+            HStack(spacing: 5) {
+                if let chevron {
+                    Image(systemName: chevron).font(.system(size: 10, weight: .bold)).foregroundStyle(Color.hlMuted)
+                }
+                Text(Fmt.pct(position.returnOnEquity)).font(.system(size: small, design: .monospaced))
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .foregroundStyle(Color.pnl(position.unrealizedPnl))
+    }
+
+    private func foldButton(@ViewBuilder _ label: () -> some View) -> some View {
+        Button { withAnimation(.easeOut(duration: 0.2)) { model.toggleFolded(position.coin) } } label: {
+            label().contentShape(Rectangle().inset(by: -6))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(model.isFolded(position.coin) ? L("Shows the whole card") : L("Folds the card"))
     }
 
     private var menuIcon: some View {
@@ -511,6 +541,7 @@ struct AccountPanel: View {
                 }
                     .font(.caption.bold()).foregroundStyle(Color.hlRed)
             }
+            if current == 0 && !compact && !positions.isEmpty { FoldAllButton().padding(.trailing, 10) }
             if current == 0 && !model.positions.isEmpty && model.canTrade && !onlyThisCoin {
                 Button(L("Close all")) {
                     pending = PendingConfirm(title: L("Close all positions"),
@@ -530,6 +561,27 @@ struct AccountPanel: View {
     private var positions: [Position] { onlyThisCoin ? model.positions.filter { $0.coin == coin } : model.positions }
     private var orders: [OpenOrder] { onlyThisCoin ? model.orders(for: coin) : model.openOrders }
     private var fills: [Fill] { onlyThisCoin ? model.fills.filter { $0.coin == coin } : model.fills }
+}
+
+/// Folds all position cards to two lines or shows them whole.
+struct FoldAllButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let folded = model.allPositionsFolded
+        Button {
+            withAnimation(.easeOut(duration: 0.2)) { model.foldAllPositions(!folded) }
+            Haptics.tap(enabled: model.haptics)
+        } label: {
+            Image(systemName: folded ? "rectangle.expand.vertical" : "rectangle.compress.vertical")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.hlAccent)
+                .frame(width: 32, height: 24)
+                .contentShape(Rectangle().inset(by: -6))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(folded ? L("Show whole cards") : L("Fold the cards"))
+    }
 }
 
 /// Active chase orders with a Stop button (the order then stays as a normal limit order).

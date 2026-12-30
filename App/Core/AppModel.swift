@@ -42,6 +42,9 @@ final class AppModel {
     var activeSubAccount: String? { didSet { if oldValue != activeSubAccount { accountChanged() } } }
     var subAccounts: [SubAccount] = []
     var favorites: Set<String> = [] { didSet { save() } }
+    /// Position cards are folded to two lines, except those of these coins (or the other way round).
+    private(set) var positionsFolded = false { didSet { save() } }
+    private(set) var foldExceptions: Set<String> = [] { didSet { save() } }
     var alerts: [PriceAlert] = [] { didSet { save() } }
     var slippage: Double = 0.08 { didSet { save() } }   // web default 8%
     var confirmOrders = true { didSet { save() } }
@@ -238,6 +241,8 @@ final class AppModel {
         if let data = d.data(forKey: "accounts"), let a = try? JSONDecoder().decode([Account].self, from: data) { accounts = a }
         if let s = d.string(forKey: "activeAccount") { activeAccountId = UUID(uuidString: s) }
         favorites = Set(d.stringArray(forKey: "favorites") ?? ["BTC", "ETH", "HYPE", "SOL"])
+        positionsFolded = d.bool(forKey: "positionsFolded")
+        foldExceptions = Set(d.stringArray(forKey: "foldExceptions") ?? [])
         if let data = d.data(forKey: "alerts"), let a = try? JSONDecoder().decode([PriceAlert].self, from: data) { alerts = a }
         if d.object(forKey: "slippage") != nil { slippage = d.double(forKey: "slippage") }
         if d.object(forKey: "confirmOrders") != nil { confirmOrders = d.bool(forKey: "confirmOrders") }
@@ -293,6 +298,8 @@ final class AppModel {
         d.set(try? JSONEncoder().encode(accounts), forKey: "accounts")
         d.set(activeAccountId?.uuidString, forKey: "activeAccount")
         d.set(Array(favorites), forKey: "favorites")
+        d.set(positionsFolded, forKey: "positionsFolded")
+        d.set(Array(foldExceptions), forKey: "foldExceptions")
         d.set(try? JSONEncoder().encode(alerts), forKey: "alerts")
         d.set(slippage, forKey: "slippage")
         d.set(confirmOrders, forKey: "confirmOrders")
@@ -1801,6 +1808,22 @@ final class AppModel {
         if let topic = a.wcTopic { WalletConnectService.shared.disconnect(topic: topic) }
         accounts.removeAll { $0.id == a.id }
         if activeAccountId == a.id { activeAccountId = accounts.first?.id }
+    }
+
+    // MARK: Position cards
+
+    func isFolded(_ coin: String) -> Bool { positionsFolded != foldExceptions.contains(coin) }
+
+    var allPositionsFolded: Bool { positions.allSatisfy { isFolded($0.coin) } }
+
+    func toggleFolded(_ coin: String) {
+        if foldExceptions.contains(coin) { foldExceptions.remove(coin) } else { foldExceptions.insert(coin) }
+    }
+
+    /// Also decides how the positions opened later start.
+    func foldAllPositions(_ on: Bool) {
+        foldExceptions = []
+        positionsFolded = on
     }
 
     func toggleFavorite(_ coin: String) {
