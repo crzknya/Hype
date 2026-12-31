@@ -482,9 +482,11 @@ struct OrderFormView: View {
                 HStack {
                     Text(l.label).foregroundStyle(Color.hlMuted)
                     Spacer()
-                    Text(l.value).font(.system(size: 11, design: .monospaced)).foregroundStyle(l.color)
+                    Text(l.value).font(.system(size: 11, design: .monospaced)).foregroundStyle(l.color).layoutPriority(1)
                 }
                 .font(.system(size: 11))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             }
         }
     }
@@ -709,7 +711,8 @@ struct OrderFormView: View {
         let crosses = limitCrosses(d)
         let fee = d.type.isTaker || crosses ? rates.taker : rates.maker
         lines.append(SummaryLine(crosses ? L("Fee ≈ (taker, crosses the spread)") : L("Fee ≈"),
-                                 value > 0 ? Fmt.usd(value * fee) : "—", crosses ? Color.hlOrange : .primary))
+                                 (value > 0 ? Fmt.usd(value * fee) + " · " : "") + Fmt.pct(fee, 4, signed: false),
+                                 crosses ? Color.hlOrange : .primary))
         // Expected fill of a market order from the live book (and √-impact beyond its visible depth).
         var slip = 0.0
         var exitPx = d.type == .scale ? scalePreview(d)?.avg ?? px : px

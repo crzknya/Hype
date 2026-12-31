@@ -191,9 +191,32 @@ final class ScreensTests: XCTestCase {
         tap(app.tabBars.buttons["Portfolio"].firstMatch)
         shot("39-portfolio")
         tap(app.tabBars.buttons["Tools"].firstMatch)
-        tap(app.buttons["Vaults"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Vaults'")).firstMatch)
         sleep(3)
         shot("40-vaults")
+    }
+
+    /// The Tools tab, the fees and staking. The account has no stake, and nothing is signed.
+    func testTools() {
+        launch([:])
+        tap(app.tabBars.buttons["Tools"].firstMatch)
+        sleep(3)
+        shot("41-tools")
+        frames("tools.txt")
+        tap(app.buttons["tools-fees"].firstMatch)
+        sleep(2)
+        shot("42-fees")
+        app.swipeUp()
+        shot("43-fees-below")
+        tap(app.buttons["Back"].firstMatch)
+        tap(app.buttons["tools-staking"].firstMatch)
+        sleep(3)
+        shot("44-staking")
+        tap(app.buttons["Stake HYPE"].firstMatch)
+        shot("45-stake")
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Validator'")).firstMatch)
+        sleep(2)
+        shot("46-validators")
     }
 
     /// Position cards fold to the two lines of the landscape layout, all at once or one by one.

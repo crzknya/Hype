@@ -167,7 +167,15 @@ struct PortfolioView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    if model.stakedHype > 0 { Stat(title: L("Staking"), value: Fmt.num(model.stakedHype, 2) + " HYPE") }
+                    if model.stakedHype > 0 {
+                        NavigationLink { StakingView() } label: {
+                            HStack(spacing: 3) {
+                                Stat(title: L("Staking"), value: Fmt.num(model.stakedHype, 2) + " HYPE")
+                                Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(Color.hlMuted)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
             if !unified {
@@ -312,6 +320,14 @@ struct PortfolioView: View {
                     chip(L("EVM ⇄ Core"), "arrow.up.arrow.down") { showEvm = true }
                     NavigationLink { VaultsView() } label: {
                         chipLabel(L("Vaults"), "building.columns")
+                    }
+                    .buttonStyle(.plain)
+                    NavigationLink { StakingView() } label: {
+                        chipLabel(L("Staking"), "lock.square.stack")
+                    }
+                    .buttonStyle(.plain)
+                    NavigationLink { FeesView() } label: {
+                        chipLabel(model.feeInfo.map { L("Fees") + " " + FeesView.pct($0.effective.taker) } ?? L("Fees"), "percent")
                     }
                     .buttonStyle(.plain)
                     NavigationLink { SubAccountsView() } label: {

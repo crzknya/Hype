@@ -333,6 +333,66 @@
    "v": "27"
   },
   {
+   "name": "cDeposit",
+   "action": {
+    "type": "cDeposit",
+    "wei": 1001000000,
+    "nonce": 1700000000000,
+    "signatureChainId": "0x66eee",
+    "hyperliquidChain": "Mainnet"
+   },
+   "digest": "587288a7d591305581277a176fb6fc727b7397c2a83ff722c2a7316738963729",
+   "r": "7bba6a789ab4289651eea43214b45aedb05f3252bf383ed38e7241974d7463b5",
+   "s": "405ef6f2b8fa1ee25efd2e0b96bcfbfa90e89f6baf8897318b4f85b1e5df0c5e",
+   "v": "27"
+  },
+  {
+   "name": "cWithdraw",
+   "action": {
+    "type": "cWithdraw",
+    "wei": 1318886167,
+    "nonce": 1700000000000,
+    "signatureChainId": "0x66eee",
+    "hyperliquidChain": "Mainnet"
+   },
+   "digest": "2c31ffaff3983969c40f08b34c3d0aca1d9cb2132ba199821b2e861b8b234d42",
+   "r": "4f5f42e30446aa9af610e187df01560a609dd68a555961fa219b119efabb5493",
+   "s": "28530c9a0e8cad13dff4fded4b377711ac914ec82e368b87da2ad905aa652951",
+   "v": "28"
+  },
+  {
+   "name": "tokenDelegate",
+   "action": {
+    "type": "tokenDelegate",
+    "validator": "0x000000000056f99d36b6f2e0c51fd41496bbacb8",
+    "wei": 1001000000,
+    "isUndelegate": false,
+    "nonce": 1700000000000,
+    "signatureChainId": "0x66eee",
+    "hyperliquidChain": "Mainnet"
+   },
+   "digest": "47bba9547c20ae4578f845de6a4cec6ade6d5fdb420cc038a7d56648528db53f",
+   "r": "35a82694ecc022ed85d9ffb24c86e9d5f5d568f5d49bfdd38fb4a2fcdc9f37d5",
+   "s": "2225da83d226592131661ac292c42dd89e85b9782af069d179444d8381cb1ad3",
+   "v": "27"
+  },
+  {
+   "name": "tokenUndelegate",
+   "action": {
+    "type": "tokenDelegate",
+    "validator": "0x000000000056f99d36b6f2e0c51fd41496bbacb8",
+    "wei": 1001000000,
+    "isUndelegate": true,
+    "nonce": 1700000000000,
+    "signatureChainId": "0x66eee",
+    "hyperliquidChain": "Mainnet"
+   },
+   "digest": "8d4ebede6f686e87866ba88dd481bf02bf66d324a8c141b387c5240a0a806056",
+   "r": "d838f7e842ea3bd0eb329ac535996ae72fa24270d4ec1d7efb382c8837da0ad0",
+   "s": "0962f19bd03245bb6994bc70ad10993b0f5f090a2181fe7e8c210cdb042839bd",
+   "v": "27"
+  },
+  {
    "name": "approveAgentArb",
    "action": {
     "type": "approveAgent",

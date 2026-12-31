@@ -165,6 +165,8 @@ final class AppModel {
     var spotTakerFee: Double = 0.0007
     var spotMakerFee: Double = 0.0004
     var referralDiscount: Double = 0
+    /// Where the rates above come from; nil until loaded.
+    var feeInfo: FeeInfo?
     /// Market-order notional limits by max leverage, and markets at their open-interest cap.
     @ObservationIgnored var maxMarketNtls: [(leverage: Int, notional: Double)] = []
     var perpsAtOiCap: Set<String> = []
@@ -203,6 +205,9 @@ final class AppModel {
     var availableAfterMaintenance: [Int: Double] = [:]
     var vaultEquity: Double = 0
     var stakedHype: Double = 0
+    var staking: StakingInfo?
+    @ObservationIgnored var stakingLoadedAt = Date.distantPast
+    var validators: [Validator] = []
 
     // MARK: UI
     var tab: AppTab = .markets { didSet { if oldValue != tab { updateMarketStreams(); updateFlow() } } }
@@ -458,7 +463,7 @@ final class AppModel {
         clearAccountState()
         perps = []; spots = []; hip3 = []; hip3ByDex = [:]; perpDexs = []; marketById = [:]; mids = [:]; pendingMids = [:]
         metaLoaded = false
-        spotTokens = [:]; categories = [:]; outcomeSpecs = []; outcomeQuestions = []; outcomeCtx = [:]; subAccounts = []
+        spotTokens = [:]; categories = [:]; outcomeSpecs = []; outcomeQuestions = []; outcomeCtx = [:]; subAccounts = []; validators = []
         book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; trades = []; bigTrades = []
         candles = []; sourceCandles = []; candleHistoryEnd = ""
         resetLocalBars()
@@ -468,6 +473,7 @@ final class AppModel {
             await loadCandles()
             await refreshAccount()
             await refreshHistory()
+            await refreshFees()
         }
     }
 
@@ -484,6 +490,10 @@ final class AppModel {
         historyUser = nil; longHistory = nil
         longHistoryLoad?.task.cancel(); longHistoryLoad = nil
         abstraction = nil; availableAfterMaintenance = [:]; vaultEquity = 0; stakedHype = 0
+        staking = nil; stakingLoadedAt = .distantPast
+        // Standard rates until the new account's own are loaded.
+        feeInfo = nil; referralDiscount = 0
+        takerFee = 0.00045; makerFee = 0.00015; spotTakerFee = 0.0007; spotMakerFee = 0.0004
         activeAsset = ActiveAssetData()
     }
 
@@ -1432,12 +1442,13 @@ final class AppModel {
 
     func refreshFees() async {
         guard let user = userAddress else { return }
-        if let f = try? await api.info(type: "userFees", [("user", .str(user))]) {
+        if let f = try? await api.info(type: "userFees", [("user", .str(user))]), user == userAddress {
             if let t = f["userCrossRate"].double { takerFee = t }
             if let m = f["userAddRate"].double { makerFee = m }
             if let t = f["userSpotCrossRate"].double { spotTakerFee = t }
             if let m = f["userSpotAddRate"].double { spotMakerFee = m }
             referralDiscount = f["activeReferralDiscount"].dbl
+            feeInfo = FeeInfo(f)
         }
     }
 

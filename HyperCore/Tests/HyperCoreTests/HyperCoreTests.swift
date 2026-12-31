@@ -115,6 +115,14 @@ final class HyperCoreTests: XCTestCase {
                                                           token: a["token"].str, amount: a["amount"].str, fromSubAccount: a["fromSubAccount"].str,
                                                           nonce: UInt64(a["nonce"].int64!), mainnet: mainnet)
             case "setAbstraction": action = HLAction.userSetAbstraction(user: a["user"].str, abstraction: a["abstraction"].str, nonce: UInt64(a["nonce"].int64!), mainnet: mainnet)
+            case "cDeposit": action = HLAction.stakingDeposit(wei: UInt64(a["wei"].int64!), nonce: UInt64(a["nonce"].int64!), mainnet: mainnet)
+            case "cWithdraw": action = HLAction.stakingWithdraw(wei: UInt64(a["wei"].int64!), nonce: UInt64(a["nonce"].int64!), mainnet: mainnet)
+            case "tokenDelegate", "tokenUndelegate":
+                action = HLAction.tokenDelegate(validator: a["validator"].str, wei: UInt64(a["wei"].int64!), isUndelegate: a["isUndelegate"].bool!,
+                                                nonce: UInt64(a["nonce"].int64!), mainnet: mainnet)
+                // What the exchange and an external wallet get.
+                XCTAssertEqual(try JSON.parse(Data(action.action.json().utf8))["wei"].int64, a["wei"].int64)
+                XCTAssertEqual(try JSON.parse(Data(action.typedDataJSON().utf8))["message"]["isUndelegate"].bool, a["isUndelegate"].bool)
             case "sendToEvm":
                 action = HLAction.sendToEvmWithData(token: a["token"].str, amount: a["amount"].str, sourceDex: a["sourceDex"].str,
                                                     destinationRecipient: a["destinationRecipient"].str,

@@ -75,6 +75,13 @@ user("sendToEvm", {"type":"sendToEvmWithData","token":"USDC","amount":"12.5","so
             {"name": "sourceDex", "type": "string"},{"name": "destinationRecipient", "type": "string"},{"name": "addressEncoding", "type": "string"},
             {"name": "destinationChainId", "type": "uint32"},{"name": "gasLimit", "type": "uint64"},{"name": "data", "type": "bytes"},
             {"name": "nonce", "type": "uint64"}], "HyperliquidTransaction:SendToEvmWithData", True)
+# Staking. The SDK has only tokenDelegate; the fields of the other two are those of app.hyperliquid.xyz.
+c_types = [{"name": "hyperliquidChain", "type": "string"}, {"name": "wei", "type": "uint64"}, {"name": "nonce", "type": "uint64"}]
+user("cDeposit", {"type":"cDeposit","wei":1001000000,"nonce":nonce}, c_types, "HyperliquidTransaction:CDeposit", True)
+user("cWithdraw", {"type":"cWithdraw","wei":1318886167,"nonce":nonce}, c_types, "HyperliquidTransaction:CWithdraw", True)
+for name, undelegate in (("tokenDelegate", False), ("tokenUndelegate", True)):
+    user(name, {"type":"tokenDelegate","validator":"0x000000000056f99d36b6f2e0c51fd41496bbacb8","wei":1001000000,"isUndelegate":undelegate,"nonce":nonce},
+         S.TOKEN_DELEGATE_TYPES, "HyperliquidTransaction:TokenDelegate", True)
 # Signed on Arbitrum (as an external wallet like Rabby would do).
 arb = {"type":"approveAgent","agentAddress":"0x5e9ee1089755c3435139848e47e6635505d5a13a","agentName":"Hype iOS","nonce":nonce,
        "signatureChainId":"0xa4b1","hyperliquidChain":"Mainnet"}

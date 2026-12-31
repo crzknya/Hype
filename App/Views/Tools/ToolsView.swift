@@ -1,55 +1,151 @@
 import SwiftUI
 import HyperCore
 
+/// Fees and staking with their current values on top, the other tools as tiles.
 struct ToolsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         NavigationStack {
-            List {
-                Section(L("Calculators")) {
-                    NavigationLink { PositionSizeCalculator() } label: {
-                        Label(L("Position size by risk"), systemImage: "scalemass")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if model.landscape {
+                        HStack(alignment: .top, spacing: 10) {
+                            feesCard
+                            stakingCard
+                        }
+                    } else {
+                        feesCard
+                        stakingCard
                     }
-                    NavigationLink { PnlCalculator() } label: {
-                        Label(L("PnL & ROE"), systemImage: "function")
+                    section(L("Account")) {
+                        tile(L("Referrals"), "person.2.wave.2", referral) { ReferralsView() }
+                        tile(L("Vaults"), "building.columns", model.vaultEquity > 0 ? Fmt.usd(model.vaultEquity) : nil) { VaultsView() }
+                        tile(L("Sub-accounts"), "person.2", model.subAccounts.isEmpty ? nil : "\(model.subAccounts.count)") { SubAccountsView() }
                     }
-                    NavigationLink { LiquidationCalculator() } label: {
-                        Label(L("Liquidation price"), systemImage: "exclamationmark.triangle")
+                    section(L("Market")) {
+                        tile(L("Price alerts"), "bell.badge", model.alerts.isEmpty ? nil : L("active: {0}", model.alerts.count)) { AlertsView() }
+                        tile(L("Funding scanner"), "percent") { FundingScannerView() }
+                        tile(L("Top gainers & losers"), "chart.line.uptrend.xyaxis") { MoversView() }
                     }
-                }
-                Section(L("Monitoring")) {
-                    NavigationLink { AlertsView() } label: {
-                        Label(L("Price alerts ({0})", model.alerts.count), systemImage: "bell.badge")
+                    section(L("Calculators")) {
+                        tile(L("Position size by risk"), "scalemass") { PositionSizeCalculator() }
+                        tile(L("PnL & ROE"), "function") { PnlCalculator() }
+                        tile(L("Liquidation price"), "exclamationmark.triangle") { LiquidationCalculator() }
                     }
-                    NavigationLink { FundingScannerView() } label: {
-                        Label(L("Funding scanner"), systemImage: "percent")
-                    }
-                    NavigationLink { MoversView() } label: {
-                        Label(L("Top gainers & losers"), systemImage: "chart.line.uptrend.xyaxis")
-                    }
-                }
-                Section("Hyperliquid") {
-                    NavigationLink { ReferralsView() } label: {
-                        Label(L("Referrals"), systemImage: "person.2.wave.2")
-                    }
-                    NavigationLink { VaultsView() } label: {
-                        Label(L("Vaults"), systemImage: "building.columns")
-                    }
-                    NavigationLink { SubAccountsView() } label: {
-                        Label(L("Sub-accounts"), systemImage: "person.2")
+                    section(L("Protection")) {
+                        tile(L("Auto-cancel orders"), "timer") { DeadMansSwitchView() }
                     }
                 }
-                Section(L("Protection")) {
-                    NavigationLink { DeadMansSwitchView() } label: {
-                        Label(L("Auto-cancel orders"), systemImage: "timer")
-                    }
-                }
+                .padding(12)
             }
-            .scrollContentBackground(.hidden)
             .themedBackground()
             .screenBar(L("Tools"), back: false)
+            .refreshable {
+                model.stakingLoadedAt = .distantPast
+                await model.refreshStakingIfOld()
+            }
+            .task(id: model.masterAddress) { await model.refreshStakingIfOld() }
         }
+    }
+
+    private var referral: String? {
+        guard let f = model.feeInfo, f.referral > 0 else { return nil }
+        return L("{0} on fees", FeesView.discount(f.referral))
+    }
+
+    // MARK: Cards
+
+    private var feesCard: some View {
+        let f = model.feeInfo
+        return NavigationLink { FeesView() } label: {
+            Card {
+                cardTitle(L("Fees"), "percent")
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    rate(L("Taker"), f?.effective.taker)
+                    rate(L("Maker"), f?.effective.maker)
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        if let f, f.referral > 0 { Badge(text: L("Referral") + " " + FeesView.discount(f.referral), color: .hlGreen) }
+                        if let f, f.stakingDiscount > 0 { Badge(text: L("Staking") + " " + FeesView.discount(f.stakingDiscount), color: .hlGreen) }
+                    }
+                }
+                // A linked staking account can give the discount too.
+                if let f, let next = f.nextStakingTier(hype: max(staked, f.countedHype)) {
+                    Text(L("With {0} HYPE staked the taker fee is {1}", Fmt.num(next.hype, 0), FeesView.pct(f.rates(stakingDiscount: next.discount).taker)))
+                        .font(.caption2).foregroundStyle(Color.hlMuted)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("tools-fees")
+    }
+
+    private func rate(_ title: String, _ value: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption2).foregroundStyle(Color.hlMuted)
+            Text(value.map { FeesView.pct($0) } ?? "—").font(.system(size: 19, weight: .bold, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+
+    private var stakingCard: some View {
+        let s = model.staking
+        return NavigationLink { StakingView() } label: {
+            Card {
+                cardTitle(L("Staking"), "lock.square.stack")
+                HStack(alignment: .firstTextBaseline) {
+                    Text(s == nil ? "—" : StakingView.hype(staked) + " HYPE")
+                        .font(.system(size: 19, weight: .bold, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer()
+                    if let s, s.delegated > 0 {
+                        Text("+" + StakingView.hype(s.earned(days: 30)) + " " + L("in 30 days"))
+                            .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.hlGreen)
+                    }
+                }
+                Text(s?.delegated ?? 0 > 0 ? "≈ " + Fmt.usd(staked * model.spotPrice("HYPE")) : L("Daily rewards on HYPE and lower fees"))
+                    .font(.caption2).foregroundStyle(Color.hlMuted)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("tools-staking")
+    }
+
+    private var staked: Double { Double(model.staking?.delegated ?? 0) / 1e8 }
+
+    private func cardTitle(_ title: String, _ icon: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.hlAccent)
+            Text(title).font(.headline)
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.hlMuted)
+        }
+    }
+
+    // MARK: Tiles
+
+    private func section<Tiles: View>(_ title: String, @ViewBuilder tiles: () -> Tiles) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.caption).foregroundStyle(Color.hlMuted).padding(.leading, 4)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8, content: tiles)
+        }
+        .padding(.top, 4)
+    }
+
+    private func tile<Screen: View>(_ title: String, _ icon: String, _ note: String? = nil, @ViewBuilder screen: @escaping () -> Screen) -> some View {
+        NavigationLink(destination: screen) {
+            VStack(alignment: .leading, spacing: 4) {
+                Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(Color.hlAccent).frame(height: 24)
+                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if let note { Text(note).font(.system(size: 11)).foregroundStyle(Color.hlMuted).lineLimit(1).minimumScaleFactor(0.8) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 78)
+            .padding(10)
+            .themedCard()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -239,6 +239,46 @@ public enum HLAction {
             values: ["hyperliquidChain": .string(chain(mainnet)), "agentAddress": .address(agent), "agentName": .string(agentName), "nonce": .uint(nonce)],
             nonce: nonce, chainId: chainId)
     }
+
+    /// HYPE from the spot balance to the staking balance (instant). wei = HYPE × 1e8.
+    public static func stakingDeposit(wei: UInt64, nonce: UInt64, mainnet: Bool,
+                                      chainId: UInt64 = HLSigning.userSignChainId) -> UserSignedAction {
+        stakingTransfer("cDeposit", "HyperliquidTransaction:CDeposit", wei: wei, nonce: nonce, mainnet: mainnet, chainId: chainId)
+    }
+
+    /// HYPE from the staking balance back to spot (after the 7-day unstaking queue).
+    public static func stakingWithdraw(wei: UInt64, nonce: UInt64, mainnet: Bool,
+                                       chainId: UInt64 = HLSigning.userSignChainId) -> UserSignedAction {
+        stakingTransfer("cWithdraw", "HyperliquidTransaction:CWithdraw", wei: wei, nonce: nonce, mainnet: mainnet, chainId: chainId)
+    }
+
+    private static func stakingTransfer(_ type: String, _ primaryType: String, wei: UInt64, nonce: UInt64, mainnet: Bool,
+                                        chainId: UInt64) -> UserSignedAction {
+        UserSignedAction(
+            action: .map([("type", .str(type)), ("signatureChainId", .str(HLSigning.hex(chainId))),
+                          ("hyperliquidChain", .str(chain(mainnet))), ("wei", .int(Int64(wei))), ("nonce", .int(Int64(nonce)))]),
+            primaryType: primaryType,
+            fields: [.init("hyperliquidChain", "string"), .init("wei", "uint64"), .init("nonce", "uint64")],
+            values: ["hyperliquidChain": .string(chain(mainnet)), "wei": .uint(wei), "nonce": .uint(nonce)],
+            nonce: nonce, chainId: chainId)
+    }
+
+    /// Delegates HYPE of the staking balance to a validator, or takes it back (possible a day after the last delegation).
+    public static func tokenDelegate(validator: String, wei: UInt64, isUndelegate: Bool, nonce: UInt64, mainnet: Bool,
+                                     chainId: UInt64 = HLSigning.userSignChainId) -> UserSignedAction {
+        let v = validator.lowercased()
+        return UserSignedAction(
+            action: .map([("type", .str("tokenDelegate")), ("signatureChainId", .str(HLSigning.hex(chainId))),
+                          ("hyperliquidChain", .str(chain(mainnet))), ("validator", .str(v)), ("wei", .int(Int64(wei))),
+                          ("isUndelegate", .bool(isUndelegate)), ("nonce", .int(Int64(nonce)))]),
+            primaryType: "HyperliquidTransaction:TokenDelegate",
+            fields: [.init("hyperliquidChain", "string"), .init("validator", "address"), .init("wei", "uint64"),
+                     .init("isUndelegate", "bool"), .init("nonce", "uint64")],
+            values: ["hyperliquidChain": .string(chain(mainnet)), "validator": .address(v), "wei": .uint(wei),
+                     "isUndelegate": .bool(isUndelegate), "nonce": .uint(nonce)],
+            nonce: nonce, chainId: chainId)
+    }
+
     /// Account type: "unifiedAccount", "portfolioMargin" or "disabled" (manual perps/spot balances).
     public static func userSetAbstraction(user: String, abstraction: String, nonce: UInt64, mainnet: Bool,
                                  chainId: UInt64 = HLSigning.userSignChainId) -> UserSignedAction {
