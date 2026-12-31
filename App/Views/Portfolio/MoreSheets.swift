@@ -213,7 +213,7 @@ struct SubAccountsView: View {
                 .listRowBackground(Color.clear)
             }
         }
-        .navigationTitle(L("Sub-accounts"))
+        .screenBar(L("Sub-accounts"))
         .refreshable { await model.refreshHistory() }
         .alert(L("Rename sub-account"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(L("Name"), text: $renameText)

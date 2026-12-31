@@ -87,9 +87,10 @@ struct VaultsView: View {
         }
         .scrollContentBackground(.hidden)
         .themedBackground()
-        .navigationTitle(L("Vaults"))
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Name, leader or address"))
+        .scrollDismissesKeyboard(.immediately)
+        .screenBar(L("Vaults"), fill: true, center: {
+            SearchField(text: $search, prompt: L("Name, leader or address"), height: BarIcon.size).frame(minWidth: 260)
+        })
         .task { await reload(force: false) }
         .refreshable { await reload(force: true) }
     }
@@ -228,8 +229,7 @@ struct LeaderVaultsView: View {
         }
         .scrollContentBackground(.hidden)
         .themedBackground()
-        .navigationTitle(L("Leader's vaults"))
-        .navigationBarTitleDisplayMode(.inline)
+        .screenBar(L("Leader's vaults"))
         .task { await store.loadList(network: model.network) }
     }
 
@@ -296,8 +296,7 @@ struct VaultDetailView: View {
             .padding(.bottom, 24)
         }
         .themedBackground()
-        .navigationTitle(d?.name ?? name)
-        .navigationBarTitleDisplayMode(.inline)
+        .screenBar(d?.name ?? name)
         .task {
             await load()
             await VaultStore.shared.loadList(network: model.network)     // for the leader's other vaults

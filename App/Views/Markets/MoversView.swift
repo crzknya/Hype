@@ -74,8 +74,7 @@ struct MoversView: View {
         }
         .scrollContentBackground(.hidden)
         .themedBackground()
-        .navigationTitle(L("Movers"))
-        .navigationBarTitleDisplayMode(.inline)
+        .screenBar(L("Movers"))
     }
 
     private var scopeTitle: String {

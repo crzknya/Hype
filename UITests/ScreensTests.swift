@@ -149,6 +149,53 @@ final class ScreensTests: XCTestCase {
         tap(app.buttons["Close"].firstMatch)
     }
 
+    /// The low bar of the portrait screens, the denser market lists, and going back without the system bar.
+    func testBars() {
+        launch(["tradeLayout": "combined", "positionsFolded": "YES"])
+        tap(app.tabBars.buttons["Markets"].firstMatch)
+        sleep(3)
+        shot("34-markets")
+        frames("markets.txt")
+        for pass in 0..<2 {
+            tap(app.buttons["Movers"].firstMatch)
+            if pass == 0 { shot("35-movers") }
+            XCTAssertTrue(app.buttons["Back"].firstMatch.exists, "No back button")
+            if pass == 0 {
+                let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5))
+                edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+                sleep(2)
+            } else {
+                tap(app.buttons["Back"].firstMatch)
+            }
+            XCTAssertFalse(app.buttons["Back"].firstMatch.exists, "Still on the second screen")
+            // The same swipe on the first screen must not hang the stack: the next pass opens Movers again.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.083))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.083)))
+            sleep(1)
+        }
+        tap(app.tabBars.buttons["Trade"].firstMatch)
+        sleep(6)
+        tap(app.buttons["Funding"].firstMatch)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.6)))
+        sleep(1)
+        shot("36-trade-scrolled")
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'ZEC'")).firstMatch)
+        shot("37-picker")
+        tap(app.buttons["Close"].firstMatch)
+        // The book and the trades have such a button too; the chart's is in the bar.
+        let expand = app.buttons.matching(identifier: "Full screen").allElementsBoundByIndex
+        if let chart = expand.min(by: { $0.frame.minY < $1.frame.minY }) { tap(chart) }
+        shot("38-chart")
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.tabBars.buttons["Portfolio"].firstMatch)
+        shot("39-portfolio")
+        tap(app.tabBars.buttons["Tools"].firstMatch)
+        tap(app.buttons["Vaults"].firstMatch)
+        sleep(3)
+        shot("40-vaults")
+    }
+
     /// Position cards fold to the two lines of the landscape layout, all at once or one by one.
     func testFoldedPositions() {
         launch(["tradeLayout": "sheet", "positionsFolded": "NO"])

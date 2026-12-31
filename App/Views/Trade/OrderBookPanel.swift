@@ -294,11 +294,14 @@ struct MarketDepthScreen: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 8) {
-                Picker("", selection: $tab) {
-                    Text(L("Order book")).tag(0)
-                    Text(L("Trades")).tag(1)
+                HStack(spacing: 10) {
+                    Picker("", selection: $tab) {
+                        Text(L("Order book")).tag(0)
+                        Text(L("Trades")).tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    if tab == 1 { TradeFilterMenu() }
                 }
-                .pickerStyle(.segmented)
                 .padding(.horizontal)
                 ScrollView {
                     if tab == 0 {
@@ -314,12 +317,8 @@ struct MarketDepthScreen: View {
                 .id(tab)
             }
             .themedBackground()
-            .navigationTitle(market.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } }
-                if tab == 1 { ToolbarItem(placement: .topBarTrailing) { TradeFilterMenu() } }
-            }
+            .screenBar(market.name, back: false,
+                       leading: { BarButton(icon: "xmark", label: L("Close")) { dismiss() } })
         }
     }
 }

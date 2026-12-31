@@ -48,8 +48,7 @@ struct ToolsView: View {
             }
             .scrollContentBackground(.hidden)
             .themedBackground()
-            .navigationTitle(L("Tools"))
-            .navigationBarTitleDisplayMode(.inline)
+            .screenBar(L("Tools"), back: false)
         }
     }
 }
@@ -102,7 +101,7 @@ struct PositionSizeCalculator: View {
                 }
             }
         }
-        .navigationTitle(L("Risk sizing"))
+        .screenBar(L("Risk sizing"))
         .keyboardDoneToolbar()
     }
 }
@@ -135,7 +134,7 @@ struct PnlCalculator: View {
                 LabeledContent(L("PnL after fees")) { Text(Fmt.signedUsd(pnl - fees)).foregroundStyle(Color.pnl(pnl - fees)) }
             }
         }
-        .navigationTitle(L("PnL calculator"))
+        .screenBar(L("PnL calculator"))
         .keyboardDoneToolbar()
     }
 }
@@ -170,7 +169,7 @@ struct LiquidationCalculator: View {
                 LabeledContent(L("Distance"), value: entry > 0 && liq > 0 ? Fmt.pct(abs(liq - entry) / entry, 2, signed: false) : "—")
             }
         }
-        .navigationTitle(L("Liquidation"))
+        .screenBar(L("Liquidation"))
         .keyboardDoneToolbar()
     }
 }
@@ -200,8 +199,7 @@ struct AlertsView: View {
                 Text(L("Alerts are checked in real time while the app is open and periodically in the background (iOS decides how often)."))
             }
         }
-        .navigationTitle(L("Price alerts"))
-        .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
+        .screenBar(L("Price alerts"), trailing: { BarButton(icon: "plus", label: L("New alert")) { adding = true } })
         .sheet(isPresented: $adding) { AddAlertSheet(coin: model.selectedCoin) }
         .onAppear { Notifier.requestPermission() }
     }
@@ -322,7 +320,7 @@ struct FundingScannerView: View {
                 Text(L("Positive funding is paid by longs to shorts, negative the other way round. Paid every hour. Markets with volume > $100K."))
             }
         }
-        .navigationTitle(L("Funding scanner"))
+        .screenBar(L("Funding scanner"))
     }
 }
 
@@ -357,6 +355,6 @@ struct DeadMansSwitchView: View {
                 Text(L("Hyperliquid “dead man's switch”: unless you extend the timer, the exchange cancels all your open orders at the set time. Useful if you lose connection. Requires trading volume on the account; the number of triggers per day is limited by the exchange."))
             }
         }
-        .navigationTitle(L("Auto-cancel"))
+        .screenBar(L("Auto-cancel"))
     }
 }

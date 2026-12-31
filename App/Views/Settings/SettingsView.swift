@@ -174,8 +174,7 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .themedBackground()
-            .navigationTitle(L("Settings"))
-            .navigationBarTitleDisplayMode(.inline)
+            .screenBar(L("Settings"), back: false)
             .sheet(isPresented: $adding) { AddAccountView() }
             .sheet(isPresented: $creatingAgent) { CreateAgentView() }
             .sheet(isPresented: $connectingWallet) { ConnectWalletView(renew: nil) }

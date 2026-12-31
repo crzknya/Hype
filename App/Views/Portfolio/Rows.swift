@@ -481,7 +481,7 @@ struct TwapRow: View {
 struct AccountPanel: View {
     @Environment(AppModel.self) private var model
     let coin: String
-    /// Shows only this tab (0 positions, 1 orders, 2 trades) without the tab picker.
+    /// Shows only this tab (0 positions, 1 orders, 2 trades, 3 funding) without the tab picker.
     var fixedTab: Int? = nil
     /// Landscape: short rows first, the filter and "all" buttons under them.
     var compact = false
@@ -497,6 +497,7 @@ struct AccountPanel: View {
                     .init(id: 0, title: L("Positions"), count: model.positions.count),
                     .init(id: 1, title: L("Orders"), count: model.openOrders.count),
                     .init(id: 2, title: underTrades ? L("Fills") : L("Trades")),
+                    .init(id: 3, title: L("Funding")),
                 ], selection: $model.tradeView.accountTab)
             }
             if !controlsLast { controls }
@@ -511,6 +512,8 @@ struct AccountPanel: View {
                     ChaseList(coin: onlyThisCoin ? coin : nil)
                     if orders.isEmpty { empty(L("No open orders")) }
                     ForEach(orders) { OrderRow(order: $0, compact: compact) }
+                case 3:
+                    FundingSection(coin: onlyThisCoin ? coin : nil)
                 default:
                     let f = fills
                     if f.isEmpty { empty(L("No trades yet")) }

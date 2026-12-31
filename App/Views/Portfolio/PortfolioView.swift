@@ -88,11 +88,7 @@ struct PortfolioView: View {
                 await model.refreshAllAccounts()
                 await model.refreshHistory()
             }
-            .navigationTitle(L("Portfolio"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) { AccountSwitcher() }
-            }
+            .screenBar(L("Portfolio"), back: false, center: { AccountSwitcher() })
             .sheet(item: $transfer) { TransferSheet(kind: $0) }
             .sheet(isPresented: $showAccountType) { AccountTypeSheet() }
             .sheet(isPresented: $showSwap) { SwapStablecoinsSheet() }

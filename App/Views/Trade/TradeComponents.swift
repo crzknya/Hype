@@ -3,7 +3,7 @@ import SwiftUI
 /// See AppModel.tradeView.
 struct TradeViewState {
     var dataTab = MarketDataTabs.Tab.book
-    /// Tab of the account panel under the order form: 0 positions, 1 orders, 2 trades.
+    /// Tab of the account panel under the order form: 0 positions, 1 orders, 2 trades, 3 funding.
     var accountTab = 0
     /// The account tables show only the open market.
     var onlyThisCoin = false

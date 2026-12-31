@@ -69,7 +69,7 @@ struct ReferralsView: View {
         }
         .scrollContentBackground(.hidden)
         .themedBackground()
-        .navigationTitle(L("Referrals"))
+        .screenBar(L("Referrals"))
         .refreshable { await load() }
         .task { if info == nil { await load() } }
     }

@@ -165,14 +165,8 @@ struct EquityChartScreen: View {
             .padding(.horizontal, 14)
             .padding(.bottom, landscape ? 4 : 14)
             .themedBackground()
-            .navigationTitle(model.account?.name ?? L("Portfolio"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar(landscape ? .hidden : .visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("Close")) { dismiss() }
-                }
-            }
+            .screenBar(model.account?.name ?? L("Portfolio"), back: false, landscape: .hidden,
+                       leading: { BarButton(icon: "xmark", label: L("Close")) { dismiss() } })
             .onChange(of: range) { selection = nil }
             .onChange(of: graph) { selection = nil }
             .task(id: range) { _ = await model.loadLongHistory(since: model.rangeStart(range.rawValue)) }

@@ -19,6 +19,8 @@ struct RootView: View {
                 // pushed them off the top.
                 .ignoresSafeArea(.keyboard, edges: landscape ? .all : [])
                 .tint(.hlAccent)
+                // The cut-out ends about 11 pt above the safe area; phones without one have the clock there.
+                .environment(\.barLift, insets.top > 40 ? 10 : 0)
                 .id(rebuildId)
 
             if landscape {

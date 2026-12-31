@@ -155,13 +155,14 @@ struct ChartToolbar: View {
 
 /// Small ✕ for full-screen charts in landscape, where a navigation bar would take the height from the chart.
 struct CloseIconButton: View {
+    var height: CGFloat = 28
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
-                .frame(width: 36, height: 28)
-                .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 6))
+                .frame(width: 36, height: height)
+                .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: height > 30 ? 10 : 6))
                 .foregroundStyle(Color.hlAccent)
                 // Easier to hit than it looks.
                 .padding(6)
@@ -352,13 +353,9 @@ struct ChartScreen: View {
                 }
             }
             .themedBackground()
-            .navigationTitle(market.name)
-            .navigationBarTitleDisplayMode(.inline)
             // In landscape the height belongs to the chart; the price is on its scale.
-            .toolbar(landscape ? .hidden : .visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } }
-            }
+            .screenBar(market.name, back: false, landscape: .hidden,
+                       leading: { BarButton(icon: "xmark", label: L("Close")) { dismiss() } })
             .sheet(isPresented: $showIndicators) { IndicatorsSheet() }
         }
     }

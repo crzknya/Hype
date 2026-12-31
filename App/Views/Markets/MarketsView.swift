@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MarketsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.barLift) private var lift
     @State private var segment: Segment = .perps
     @State private var search = ""
     @State private var sort: SortKey = .volume
@@ -36,9 +37,29 @@ struct MarketsView: View {
                     .padding(.horizontal)
                     .padding(.vertical, 6)
                 } else {
+                    // The tab bar names the screen: no title, and the search shares its row with the buttons.
+                    HStack(spacing: 10) {
+                        ConnectionDot(connected: model.wsConnected)
+                        // Only flag the test network; on mainnet the connection dot is enough.
+                        if !model.network.isMainnet {
+                            Text(model.network.title).font(.caption).foregroundStyle(Color.hlOrange)
+                                .lineLimit(1).fixedSize()
+                        }
+                        SearchField(text: $search, prompt: L("Search coin"), height: BarIcon.size)
+                        HStack(spacing: 2) {
+                            moversLink
+                            sortMenu
+                        }
+                    }
+                    .font(.system(size: 17))
+                    .foregroundStyle(Color.hlAccent)
+                    .padding(.leading, 16)
+                    .padding(.trailing, 10)
+                    .padding(.top, -lift)
+                    .padding(.bottom, 8)
                     segments
                         .padding(.horizontal)
-                        .padding(.vertical, 8)
+                        .padding(.bottom, 6)
                 }
 
                 if segment == .hip3 && search.isEmpty && !availableCategories.isEmpty {
@@ -59,24 +80,10 @@ struct MarketsView: View {
                 }
             }
             .themedBackground()
-            .modifier(MarketSearch(text: $search, prompt: L("Search coin"), inBar: !landscape))
             .navigationTitle(L("Markets"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(landscape ? .hidden : .automatic, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 6) {
-                        ConnectionDot(connected: model.wsConnected)
-                        // Only flag the test network; on mainnet the connection dot is enough.
-                        if !model.network.isMainnet {
-                            Text(model.network.title).font(.caption).foregroundStyle(Color.hlOrange)
-                                .lineLimit(1).fixedSize()
-                        }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) { moversLink }
-                ToolbarItem(placement: .topBarTrailing) { sortMenu }
-            }
+            .toolbar(.hidden, for: .navigationBar)
+            .background { SwipeBack().frame(width: 0, height: 0) }
             .refreshable { await model.refreshMarkets(allHip3: true) }
             .overlay {
                 if !model.metaLoaded { ProgressView(L("Loading markets…")) }
@@ -93,7 +100,7 @@ struct MarketsView: View {
 
     private var moversLink: some View {
         NavigationLink { MoversView() } label: {
-            Image(systemName: "flame")
+            Image(systemName: "flame").frame(width: 34, height: 32).contentShape(Rectangle())
         }
         .accessibilityLabel(L("Movers"))
     }
@@ -105,7 +112,7 @@ struct MarketsView: View {
             }
             Toggle(L("Descending"), isOn: $descending)
         } label: {
-            Image(systemName: "arrow.up.arrow.down.circle")
+            Image(systemName: "arrow.up.arrow.down.circle").frame(width: 34, height: 32).contentShape(Rectangle())
         }
         .accessibilityLabel(L("Sort"))
     }
@@ -159,10 +166,11 @@ struct MarketsView: View {
     }
 }
 
-/// Search field for a landscape row; the system one takes a row of its own.
+/// Search field that shares a row with other controls; the system one takes a row of its own.
 struct SearchField: View {
     @Binding var text: String
     let prompt: String
+    var height: CGFloat = 32
 
     var body: some View {
         HStack(spacing: 6) {
@@ -182,23 +190,8 @@ struct SearchField: View {
             }
         }
         .padding(.horizontal, 10)
-        .frame(height: 32)
+        .frame(height: height)
         .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 10))
-    }
-}
-
-/// The system search bar under the navigation bar, or none where the screen has its own field.
-struct MarketSearch: ViewModifier {
-    @Binding var text: String
-    let prompt: String
-    let inBar: Bool
-
-    func body(content: Content) -> some View {
-        if inBar {
-            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
-        } else {
-            content
-        }
     }
 }
 
@@ -210,8 +203,9 @@ struct MarketList: View {
     let onSelect: (Market) -> Void
 
     var body: some View {
-        List {
-            HStack {
+        VStack(spacing: 0) {
+            // Above the list: the names stay while it scrolls.
+            HStack(spacing: 8) {
                 Text(wide ? L("Coin") : L("Coin / Volume")).frame(maxWidth: .infinity, alignment: .leading)
                 if wide {
                     Text(L("24h volume")).frame(width: MarketRow.column, alignment: .trailing)
@@ -223,13 +217,20 @@ struct MarketList: View {
             }
             .font(.caption2)
             .foregroundStyle(Color.hlMuted)
-            .listRowBackground(Color.hlBg)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 4)
+            Rectangle().fill(Color.hlMuted.opacity(0.25)).frame(height: 0.5)
+            rows
+        }
+    }
 
+    private var rows: some View {
+        List {
             ForEach(markets) { m in
                 MarketRow(market: m, wide: wide)
                     .contentShape(Rectangle())
                     .onTapGesture { onSelect(m) }
-                    .listRowInsets(wide ? EdgeInsets(top: 3, leading: 16, bottom: 3, trailing: 16) : nil)
+                    .listRowInsets(EdgeInsets(top: 3, leading: 16, bottom: 3, trailing: 16))
                     .listRowBackground(Color.hlBg)
                     .swipeActions(edge: .leading) {
                         Button { model.toggleFavorite(m.id) } label: {
@@ -243,8 +244,9 @@ struct MarketList: View {
             }
         }
         .listStyle(.plain)
-        .environment(\.defaultMinListRowHeight, wide ? 38 : 44)
+        .environment(\.defaultMinListRowHeight, wide ? 38 : 42)
         .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.immediately)
     }
 }
 
@@ -264,7 +266,7 @@ struct MarketRow: View {
                     .foregroundStyle(model.favorites.contains(market.id) ? Color.hlYellow : Color.hlMuted)
             }
             .buttonStyle(.plain)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(market.name).font(.system(size: 15, weight: .semibold))
                     if !market.isSpot { Badge(text: "\(market.maxLeverage)x") }
@@ -373,16 +375,20 @@ struct MarketPickerSheet: View {
                     .padding(.horizontal).padding(.vertical, 8)
                     MarketTiles(markets: list, onSelect: pick)
                 } else {
-                    kindPicker.padding(.horizontal).padding(.vertical, 8)
+                    HStack(spacing: 10) {
+                        CloseIconButton(height: BarIcon.size) { dismiss() }
+                        SearchField(text: $search, prompt: L("Search coin"), height: BarIcon.size)
+                    }
+                    .padding(.horizontal)
+                    // Clear of the sheet's round corners.
+                    .padding(.top, 16).padding(.bottom, 8)
+                    kindPicker.padding(.horizontal).padding(.bottom, 6)
                     MarketList(markets: list, onSelect: pick)
                 }
             }
             .themedBackground()
-            .modifier(MarketSearch(text: $search, prompt: L("Search"), inBar: !landscape))
             .navigationTitle(L("Select market"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar(landscape ? .hidden : .automatic, for: .navigationBar)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } } }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 

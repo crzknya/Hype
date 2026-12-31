@@ -55,37 +55,8 @@ struct TradeView: View {
             }
             .themedBackground()
             // The landscape page has its own header row; the height belongs to the chart.
-            .toolbar(model.landscape ? .hidden : .automatic, for: .navigationBar)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Button { showPicker = true } label: {
-                        HStack(spacing: 4) {
-                            Text(model.selectedMarket?.name ?? model.selectedCoin).font(.headline)
-                            if let m = model.selectedMarket, !m.isSpot { Badge(text: "\(m.maxLeverage)x") }
-                            if let m = model.selectedMarket, m.isSpot { Badge(text: "SPOT", color: Color.hlOrange) }
-                            if let m = model.selectedMarket, m.isHip3 { Badge(text: m.dex, color: Color.hlOrange) }
-                            Image(systemName: "chevron.down").font(.caption)
-                        }
-                        .foregroundStyle(.primary)
-                    }
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { model.toggleFavorite(model.selectedCoin) } label: {
-                        Image(systemName: model.favorites.contains(model.selectedCoin) ? "star.fill" : "star")
-                            .foregroundStyle(model.favorites.contains(model.selectedCoin) ? Color.hlYellow : Color.hlMuted)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if model.tradeLayout == .classic {
-                        Button { withAnimation { model.showChart.toggle() } } label: {
-                            Image(systemName: model.showChart ? "chart.xyaxis.line" : "chart.line.flattrend.xyaxis")
-                        }
-                    } else {
-                        Button { chartFullScreen = true } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
-                    }
-                }
-            }
+            .screenBar(L("Trade"), back: false, landscape: .hidden,
+                       leading: { favoriteButton }, center: { marketButton }, trailing: { chartButton })
             // No keyboard toolbar here: its floating Done covered the Long / Short button; the order bar
             // carries its own Done while the keyboard is up.
             .sheet(isPresented: $showPicker) { MarketPickerSheet() }
@@ -123,6 +94,42 @@ struct TradeView: View {
                 case .classic: break
                 }
             }
+        }
+    }
+
+    // MARK: Bar
+
+    private var marketButton: some View {
+        Button { showPicker = true } label: {
+            HStack(spacing: 4) {
+                Text(model.selectedMarket?.name ?? model.selectedCoin).font(.headline)
+                if let m = model.selectedMarket, !m.isSpot { Badge(text: "\(m.maxLeverage)x") }
+                if let m = model.selectedMarket, m.isSpot { Badge(text: "SPOT", color: Color.hlOrange) }
+                if let m = model.selectedMarket, m.isHip3 { Badge(text: m.dex, color: Color.hlOrange) }
+                Image(systemName: "chevron.down").font(.caption)
+            }
+            .foregroundStyle(Color.hlAccent)
+            .frame(height: BarIcon.size)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var favoriteButton: some View {
+        let on = model.favorites.contains(model.selectedCoin)
+        return BarButton(icon: on ? "star.fill" : "star", label: L("Favorites"), color: on ? Color.hlYellow : Color.hlMuted) {
+            model.toggleFavorite(model.selectedCoin)
+        }
+    }
+
+    @ViewBuilder
+    private var chartButton: some View {
+        if model.tradeLayout == .classic {
+            BarButton(icon: model.showChart ? "chart.xyaxis.line" : "chart.line.flattrend.xyaxis", label: L("Chart")) {
+                withAnimation { model.showChart.toggle() }
+            }
+        } else {
+            BarButton(icon: "arrow.up.left.and.arrow.down.right", label: L("Full screen")) { chartFullScreen = true }
         }
     }
 
