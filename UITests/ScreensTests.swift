@@ -56,6 +56,14 @@ final class ScreensTests: XCTestCase {
         tap(both)
         shot("32-book-and-trades")
         frames("book-and-trades.txt")
+        // One unit for both columns, and back to coins for the other tests.
+        let units = app.buttons.matching(identifier: "size-unit")
+        XCTAssertEqual(units.count, 2, "The book and the trades each have the switch")
+        tap(units.element(boundBy: 1))
+        shot("48-sizes-in-usd")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Size, USD'")).count, 2, "Both columns are in USD")
+        tap(units.element(boundBy: 0))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Size, USD'")).count, 0, "Both columns are in coins")
         tap(app.buttons["Order form"].firstMatch)
         shot("33-form-back")
 
@@ -134,6 +142,9 @@ final class ScreensTests: XCTestCase {
         sleep(6)
         shot("29-all-in-one")
         frames("all-in-one.txt")
+        tap(app.buttons["size-unit"].firstMatch)
+        shot("49-all-in-one-usd")
+        tap(app.buttons["size-unit"].firstMatch)
         // The handle under the book: about seven rows more.
         let handle = app.otherElements["Resize the order book"].firstMatch
         XCTAssertTrue(handle.exists, "No handle under the book")

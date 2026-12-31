@@ -181,7 +181,7 @@ struct SideBySideBook: View {
     /// One title row instead of the headers, and lower rows.
     var dense = false
     var onExpand: (() -> Void)? = nil
-    @State private var showUsd = false
+    @AppStorage(SizeUnitButton.key) private var showUsd = false
 
     var body: some View {
         let bids = Array(model.book.bids.prefix(rows))
@@ -221,10 +221,7 @@ struct SideBySideBook: View {
             }
             BookAgeBadge()
             Spacer(minLength: 0)
-            Button { showUsd.toggle() } label: {
-                Text(showUsd ? "USD" : market.base).font(.system(size: 11)).foregroundStyle(Color.hlMuted)
-                    .frame(minWidth: 28, minHeight: 22, alignment: .trailing)
-            }
+            SizeUnitButton(base: market.base, size: 11)
             if let onExpand { expandButton(onExpand) }
         }
         .lineLimit(1)
@@ -249,10 +246,7 @@ struct SideBySideBook: View {
             }
             BookAgeBadge()
             Spacer()
-            Button { showUsd.toggle() } label: {
-                Text(showUsd ? "USD" : market.base).font(.system(size: 11, weight: .semibold))
-                    .frame(minWidth: 28, minHeight: 22)
-            }
+            SizeUnitButton(base: market.base, size: 11)
             if let onExpand { expandButton(onExpand) }
         }
         .foregroundStyle(Color.hlMuted)

@@ -8,6 +8,33 @@ private extension View {
     }
 }
 
+/// Coins or USD for the sizes of the order book and the trades: one remembered choice for all of them.
+struct SizeUnitButton: View {
+    static let key = "bookInUsd"
+    @AppStorage(SizeUnitButton.key) private var inUsd = false
+    let base: String
+    var size: CGFloat = 10
+
+    var body: some View {
+        Button { inUsd.toggle() } label: {
+            HStack(spacing: 3) {
+                Text(inUsd ? "USD" : base).font(.system(size: size))
+                Image(systemName: "arrow.left.arrow.right").font(.system(size: size - 2))
+            }
+            .lineLimit(1)
+            // Easier to hit than its small text; the rows below keep their own taps.
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .contentShape(Rectangle())
+            .padding(.horizontal, -10).padding(.vertical, -5)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.hlMuted)
+        .accessibilityLabel(L("Size") + ", " + (inUsd ? "USD" : base))
+        .accessibilityHint(L("Switches between USD and coins"))
+        .accessibilityIdentifier("size-unit")
+    }
+}
+
 struct OrderBookPanel: View {
     @Environment(AppModel.self) private var model
     let market: Market
@@ -15,7 +42,7 @@ struct OrderBookPanel: View {
     var wide = false                 // full-screen layout: extra Total column, larger font
     var fill = false                 // the rows share the height given to the panel
     var onPick: (() -> Void)? = nil  // called after a price is tapped
-    @State private var showUsd = false
+    @AppStorage(SizeUnitButton.key) private var showUsd = false
 
     var body: some View {
         @Bindable var model = model
@@ -44,7 +71,7 @@ struct OrderBookPanel: View {
                 }
                 .frame(maxWidth: wide ? .infinity : nil, alignment: .leading)
                 if !wide { Spacer() }
-                Button { showUsd.toggle() } label: { Text(showUsd ? "USD" : market.base) }
+                SizeUnitButton(base: market.base, size: wide ? 12 : 10)
                     .frame(maxWidth: wide ? .infinity : nil, alignment: .trailing)
                 if wide {
                     Text(L("Total")).frame(maxWidth: .infinity, alignment: .trailing)
@@ -176,6 +203,7 @@ struct TradesPanel: View {
     var dense = false
     /// The rows share the height given to the panel.
     var fill = false
+    @AppStorage(SizeUnitButton.key) private var showUsd = false
     @State private var picked: PublicTrade?
 
     var body: some View {
@@ -229,8 +257,10 @@ struct TradesPanel: View {
     private var dialogTitle: String { L("Follow a trader") }
 
     private var compactHeader: some View {
-        HStack {
-            Text(L("Price")); Spacer(); Text(L("Size"))
+        HStack(spacing: 4) {
+            Text(L("Price"))
+            Spacer()
+            SizeUnitButton(base: market.base, size: besideBook ? 10 : 9)
             Text(L("Time")).frame(width: 40, alignment: .trailing)
         }
         .font(.system(size: besideBook ? 10 : 9)).foregroundStyle(Color.hlMuted)
@@ -241,7 +271,7 @@ struct TradesPanel: View {
         HStack(spacing: 4) {
             Text(Fmt.price(t.px)).foregroundStyle(t.isBuy ? Color.hlGreen : Color.hlRed)
             Spacer()
-            Text(Fmt.compact(t.sz))
+            Text(Fmt.compact(showUsd ? t.sz * t.px : t.sz))
             Text(String(Fmt.time(t.time).suffix(5))).foregroundStyle(Color.hlMuted).frame(width: 40, alignment: .trailing)
         }
         .font(.system(size: besideBook || dense ? 11 : 10, design: .monospaced))
