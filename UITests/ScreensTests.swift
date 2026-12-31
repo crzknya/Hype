@@ -156,18 +156,22 @@ final class ScreensTests: XCTestCase {
         sleep(3)
         shot("34-markets")
         frames("markets.txt")
-        for pass in 0..<2 {
+        // Three swipes, then the button. Once out of three runs a pass did not go back: say which one and show it.
+        for pass in 0..<4 {
             tap(app.buttons["Movers"].firstMatch)
             if pass == 0 { shot("35-movers") }
             XCTAssertTrue(app.buttons["Back"].firstMatch.exists, "No back button")
-            if pass == 0 {
+            if pass < 3 {
                 let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5))
                 edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
                 sleep(2)
             } else {
                 tap(app.buttons["Back"].firstMatch)
             }
-            XCTAssertFalse(app.buttons["Back"].firstMatch.exists, "Still on the second screen")
+            let stuck = app.buttons["Back"].firstMatch.exists
+            if stuck { shot("60-stuck-\(pass)") }
+            XCTAssertFalse(stuck, "Still on the second screen, pass \(pass), by \(pass < 3 ? "swipe" : "button")")
+            if stuck { tap(app.buttons["Back"].firstMatch) }
             // The same swipe on the first screen must not hang the stack: the next pass opens Movers again.
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.083))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.083)))
