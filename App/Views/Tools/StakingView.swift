@@ -74,7 +74,8 @@ struct StakingView: View {
             if let next = model.feeInfo?.nextStakingTier(hype: hype) {
                 VStack(alignment: .leading, spacing: 4) {
                     ProgressView(value: min(hype / next.hype, 1)).tint(Color.hlAccent)
-                    Text(L("{0} HYPE more for {1} on fees", Self.hype(next.hype - hype), FeesView.discount(next.discount)))
+                    // The tier starts above its number.
+                    Text(L("{0} HYPE more for {1} on fees", Self.hype(next.hype - hype + 0.01), FeesView.discount(next.discount)))
                         .font(.caption2).foregroundStyle(Color.hlMuted)
                 }
             }
@@ -287,6 +288,7 @@ struct StakingSheet: View {
                     }
                 }
             }
+            .compactTop()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Close")) { dismiss() } } }
@@ -315,7 +317,7 @@ struct StakingSheet: View {
                         Button { amountText = Fmt.input(t.hype + 0.01 - have, 2) } label: {
                             VStack(spacing: 1) {
                                 Text(FeesView.discount(t.discount)).font(.system(size: 13, weight: .bold))
-                                Text(L("from {0}", Fmt.num(t.hype, 0))).font(.system(size: 10)).foregroundStyle(Color.hlMuted)
+                                Text("> " + Fmt.num(t.hype, 0)).font(.system(size: 10)).foregroundStyle(Color.hlMuted)
                             }
                             .frame(maxWidth: .infinity).frame(height: 40)
                             .background(Color.hlCard2, in: RoundedRectangle(cornerRadius: 8))
@@ -459,31 +461,38 @@ private struct ValidatorPicker: View {
         let list = model.validators.filter { $0.active && !$0.jailed }
             .sorted { sort == 0 && $0.apr != $1.apr ? $0.apr > $1.apr : $0.stake > $1.stake }
         List {
-            Picker("", selection: $sort) {
-                Text(L("By yield")).tag(0)
-                Text(L("By stake")).tag(1)
-            }
-            .pickerStyle(.segmented)
-            .listRowBackground(Color.clear)
-            ForEach(list) { v in
-                Button { selection = v.id; dismiss() } label: {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(v.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            Text(L("Stake {0} · commission {1} · uptime {2}", Fmt.compact(v.stake), Fmt.pct(v.commission, 1, signed: false),
-                                   Fmt.pct(v.uptime, 1, signed: false)))
-                                .font(.caption2).foregroundStyle(Color.hlMuted).lineLimit(1).minimumScaleFactor(0.8)
-                        }
-                        Spacer(minLength: 0)
-                        Text(Fmt.pct(v.apr, 2, signed: false)).font(.system(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Color.hlGreen)
-                        Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(Color.hlAccent).opacity(v.id == selection ? 1 : 0)
-                    }
-                    .contentShape(Rectangle())
+            Section {
+                Picker("", selection: $sort) {
+                    Text(L("By yield")).tag(0)
+                    Text(L("By stake")).tag(1)
                 }
-                .buttonStyle(.plain)
+                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                ForEach(list) { v in
+                    Button { selection = v.id; dismiss() } label: {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(v.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Text(L("Stake {0} · commission {1} · uptime {2}", Fmt.compact(v.stake), Fmt.pct(v.commission, 1, signed: false),
+                                       Fmt.pct(v.uptime, 1, signed: false)))
+                                    .font(.caption2).foregroundStyle(Color.hlMuted).lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                            Spacer(minLength: 0)
+                            Text(Fmt.pct(v.apr, 2, signed: false)).font(.system(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Color.hlGreen)
+                            Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(Color.hlAccent).opacity(v.id == selection ? 1 : 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             if list.isEmpty { ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear) }
         }
+        .listSectionSpacing(12)
+        .compactTop()
         .navigationTitle(L("Validator"))
         .navigationBarTitleDisplayMode(.inline)
         .task { if model.validators.isEmpty { await model.loadValidators() } }

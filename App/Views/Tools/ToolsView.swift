@@ -72,7 +72,7 @@ struct ToolsView: View {
                 }
                 // A linked staking account can give the discount too.
                 if let f, let next = f.nextStakingTier(hype: max(staked, f.countedHype)) {
-                    Text(L("With {0} HYPE staked the taker fee is {1}", Fmt.num(next.hype, 0), FeesView.pct(f.rates(stakingDiscount: next.discount).taker)))
+                    Text(L("With more than {0} HYPE staked the taker fee is {1}", Fmt.num(next.hype, 0), FeesView.pct(f.rates(stakingDiscount: next.discount).taker)))
                         .font(.caption2).foregroundStyle(Color.hlMuted)
                 }
             }
@@ -134,13 +134,17 @@ struct ToolsView: View {
     private func tile<Screen: View>(_ title: String, _ icon: String, _ note: String? = nil, @ViewBuilder screen: @escaping () -> Screen) -> some View {
         NavigationLink(destination: screen) {
             VStack(alignment: .leading, spacing: 4) {
-                Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(Color.hlAccent).frame(height: 24)
+                HStack(spacing: 4) {
+                    Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(Color.hlAccent)
+                    Spacer(minLength: 0)
+                    if let note { Text(note).font(.system(size: 11)).foregroundStyle(Color.hlMuted).lineLimit(1).minimumScaleFactor(0.7) }
+                }
+                .frame(height: 24)
                 Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if let note { Text(note).font(.system(size: 11)).foregroundStyle(Color.hlMuted).lineLimit(1).minimumScaleFactor(0.8) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 78)
+            .frame(height: 60)
             .padding(10)
             .themedCard()
             .contentShape(Rectangle())
@@ -197,6 +201,7 @@ struct PositionSizeCalculator: View {
                 }
             }
         }
+        .compactTop()
         .screenBar(L("Risk sizing"))
         .keyboardDoneToolbar()
     }
@@ -230,6 +235,7 @@ struct PnlCalculator: View {
                 LabeledContent(L("PnL after fees")) { Text(Fmt.signedUsd(pnl - fees)).foregroundStyle(Color.pnl(pnl - fees)) }
             }
         }
+        .compactTop()
         .screenBar(L("PnL calculator"))
         .keyboardDoneToolbar()
     }
@@ -265,6 +271,7 @@ struct LiquidationCalculator: View {
                 LabeledContent(L("Distance"), value: entry > 0 && liq > 0 ? Fmt.pct(abs(liq - entry) / entry, 2, signed: false) : "—")
             }
         }
+        .compactTop()
         .screenBar(L("Liquidation"))
         .keyboardDoneToolbar()
     }
@@ -298,6 +305,7 @@ struct AlertsView: View {
         }
         .scrollContentBackground(.hidden)
         .themedBackground()
+        .compactTop()
         .screenBar(L("Price alerts"), trailing: { BarButton(icon: "plus", label: L("New alert")) { adding = true } })
         .sheet(isPresented: $adding) { AddAlertSheet(coin: model.selectedCoin) }
         .onAppear { Notifier.requestPermission() }
@@ -419,6 +427,7 @@ struct FundingScannerView: View {
                 Text(L("Positive funding is paid by longs to shorts, negative the other way round. Paid every hour. Markets with volume > $100K."))
             }
         }
+        .compactTop()
         .screenBar(L("Funding scanner"))
     }
 }
@@ -454,6 +463,7 @@ struct DeadMansSwitchView: View {
                 Text(L("Hyperliquid “dead man's switch”: unless you extend the timer, the exchange cancels all your open orders at the set time. Useful if you lose connection. Requires trading volume on the account; the number of triggers per day is limited by the exchange."))
             }
         }
+        .compactTop()
         .screenBar(L("Auto-cancel"))
     }
 }

@@ -88,6 +88,7 @@ struct VaultsView: View {
         .scrollContentBackground(.hidden)
         .themedBackground()
         .scrollDismissesKeyboard(.immediately)
+        .compactTop()
         .screenBar(L("Vaults"), fill: true, center: {
             SearchField(text: $search, prompt: L("Name, leader or address"), height: BarIcon.size).frame(minWidth: 260)
         })
@@ -227,6 +228,7 @@ struct LeaderVaultsView: View {
         }
         .scrollContentBackground(.hidden)
         .themedBackground()
+        .compactTop()
         .screenBar(L("Leader's vaults"))
         .task { await store.loadList(network: model.network) }
     }

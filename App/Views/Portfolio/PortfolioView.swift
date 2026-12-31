@@ -145,22 +145,22 @@ struct PortfolioView: View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                 if unified {
                     GridRow {
-                        Stat(title: L("Trading equity"), value: Fmt.usd(model.tradingEquity))
-                        Stat(title: L("Available"), value: Fmt.usd(model.withdrawableUSDC))
-                        Stat(title: L("Margin used"), value: Fmt.usd(model.marginUsed))
+                        Stat(title: L("Trading equity"), value: Fmt.usd(model.tradingEquity)).column()
+                        Stat(title: L("Available"), value: Fmt.usd(model.withdrawableUSDC)).column()
+                        Stat(title: L("Margin used"), value: Fmt.usd(model.marginUsed)).column()
                     }
                 } else {
                     GridRow {
-                        Stat(title: L("Perps equity"), value: Fmt.usd(model.totalPerpValue))
-                        Stat(title: L("Spot equity"), value: Fmt.usd(model.spotValue))
-                        Stat(title: L("Withdrawable"), value: Fmt.usd(model.summary.withdrawable))
+                        Stat(title: L("Perps equity"), value: Fmt.usd(model.totalPerpValue)).column()
+                        Stat(title: L("Spot equity"), value: Fmt.usd(model.spotValue)).column()
+                        Stat(title: L("Withdrawable"), value: Fmt.usd(model.summary.withdrawable)).column()
                     }
                 }
                 GridRow {
-                    Stat(title: L("Positions"), value: Fmt.compactUsd(model.positionsNotional))
-                    Stat(title: L("Leverage"), value: Fmt.num(model.accountLeverage, 2) + "x")
+                    Stat(title: L("Positions"), value: Fmt.compactUsd(model.positionsNotional)).column()
+                    Stat(title: L("Leverage"), value: Fmt.num(model.accountLeverage, 2) + "x").column()
                     Stat(title: L("Margin ratio"), value: Fmt.pct(ratio, 1, signed: false),
-                         color: ratio > 0.8 ? .hlRed : ratio > 0.5 ? Color.hlOrange : .hlGreen)
+                         color: ratio > 0.8 ? .hlRed : ratio > 0.5 ? Color.hlOrange : .hlGreen).column()
                 }
             }
             if model.vaultEquity > 0 || model.stakedHype > 0 {
@@ -218,6 +218,7 @@ struct PortfolioView: View {
                 } label: {
                     HStack(spacing: 3) { Text(range.title); Image(systemName: "chevron.down").font(.caption2) }
                         .font(.subheadline.bold()).foregroundStyle(Color.hlAccent)
+                        .lineLimit(1).fixedSize()
                 }
                 Button { chartFullScreen = true } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -277,29 +278,29 @@ struct PortfolioView: View {
                 }
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     GridRow {
-                        Stat(title: L("Win rate"), value: trades?.winRate.map { Fmt.pct($0, 0, signed: false) } ?? "—")
-                        Stat(title: L("Won / lost"), value: trades.map { "\($0.wins) / \($0.losses)" } ?? "—")
+                        Stat(title: L("Win rate"), value: trades?.winRate.map { Fmt.pct($0, 0, signed: false) } ?? "—").column()
+                        Stat(title: L("Won / lost"), value: trades.map { "\($0.wins) / \($0.losses)" } ?? "—").column()
                         Stat(title: L("Profit factor"), value: trades?.profitFactor.map { Fmt.num($0, 2) } ?? "—",
-                             color: (trades?.profitFactor).map { $0 >= 1 ? Color.hlGreen : .hlRed } ?? .primary)
+                             color: (trades?.profitFactor).map { $0 >= 1 ? Color.hlGreen : .hlRed } ?? .primary).column()
                     }
                     GridRow {
-                        Stat(title: L("Average win"), value: trades?.averageWin.map { Fmt.signedUsd($0) } ?? "—", color: .hlGreen)
-                        Stat(title: L("Average loss"), value: trades?.averageLoss.map { Fmt.signedUsd(-$0) } ?? "—", color: .hlRed)
-                        Stat(title: L("Trades total"), value: trades.map { Fmt.signedUsd($0.net) } ?? "—", color: Color.pnl(trades?.net ?? 0))
+                        Stat(title: L("Average win"), value: trades?.averageWin.map { Fmt.signedUsd($0) } ?? "—", color: .hlGreen).column()
+                        Stat(title: L("Average loss"), value: trades?.averageLoss.map { Fmt.signedUsd(-$0) } ?? "—", color: .hlRed).column()
+                        Stat(title: L("Trades total"), value: trades.map { Fmt.signedUsd($0.net) } ?? "—", color: Color.pnl(trades?.net ?? 0)).column()
                     }
                 }
                 if let perf {
                     Divider().overlay(Color.hlMuted.opacity(0.2))
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                         GridRow {
-                            Stat(title: L("Return"), value: Fmt.pct(perf.totalReturn, 2), color: Color.pnl(perf.totalReturn))
-                            Stat(title: L("Max drawdown"), value: Fmt.pct(-perf.maxDrawdown, 2), color: .hlRed)
-                            Stat(title: L("Volatility (ann.)"), value: Fmt.pct(perf.annualVol, 1, signed: false))
+                            Stat(title: L("Return"), value: Fmt.pct(perf.totalReturn, 2), color: Color.pnl(perf.totalReturn)).column()
+                            Stat(title: L("Max drawdown"), value: Fmt.pct(-perf.maxDrawdown, 2), color: .hlRed).column()
+                            Stat(title: L("Volatility (ann.)"), value: Fmt.pct(perf.annualVol, 1, signed: false)).column()
                         }
                         GridRow {
-                            Stat(title: "Sharpe", value: perf.sharpe.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.sharpe ?? 0))
-                            Stat(title: "Sortino", value: perf.sortino.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.sortino ?? 0))
-                            Stat(title: "Calmar", value: perf.calmar.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.calmar ?? 0))
+                            Stat(title: "Sharpe", value: perf.sharpe.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.sharpe ?? 0)).column()
+                            Stat(title: "Sortino", value: perf.sortino.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.sortino ?? 0)).column()
+                            Stat(title: "Calmar", value: perf.calmar.map { Fmt.num($0, 2) } ?? "—", color: Color.pnl(perf.calmar ?? 0)).column()
                         }
                     }
                 }
@@ -646,14 +647,14 @@ struct FillsSection: View {
                 }
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     GridRow {
-                        Stat(title: L("Realized PnL"), value: Fmt.signedUsd(pnl), color: Color.pnl(pnl))
-                        Stat(title: L("Fees"), value: Fmt.usd(fees))
-                        Stat(title: L("Net PnL"), value: Fmt.signedUsd(pnl - fees), color: Color.pnl(pnl - fees))
+                        Stat(title: L("Realized PnL"), value: Fmt.signedUsd(pnl), color: Color.pnl(pnl)).column()
+                        Stat(title: L("Fees"), value: Fmt.usd(fees)).column()
+                        Stat(title: L("Net PnL"), value: Fmt.signedUsd(pnl - fees), color: Color.pnl(pnl - fees)).column()
                     }
                     GridRow {
-                        Stat(title: L("Volume"), value: Fmt.compactUsd(volume))
-                        Stat(title: L("Trades count"), value: "\(fills.count)")
-                        Stat(title: L("Win rate"), value: closed.isEmpty ? "—" : Fmt.pct(Double(wins) / Double(closed.count), 0, signed: false))
+                        Stat(title: L("Volume"), value: Fmt.compactUsd(volume)).column()
+                        Stat(title: L("Trades count"), value: "\(fills.count)").column()
+                        Stat(title: L("Win rate"), value: closed.isEmpty ? "—" : Fmt.pct(Double(wins) / Double(closed.count), 0, signed: false)).column()
                     }
                 }
             }

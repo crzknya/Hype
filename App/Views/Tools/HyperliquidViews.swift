@@ -69,6 +69,7 @@ struct ReferralsView: View {
         }
         .scrollContentBackground(.hidden)
         .themedBackground()
+        .compactTop()
         .screenBar(L("Referrals"))
         .refreshable { await load() }
         .task { if info == nil { await load() } }

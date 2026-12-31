@@ -76,6 +76,11 @@ struct SideBadge: View {
     }
 }
 
+extension View {
+    /// Grid columns of the same width.
+    func column() -> some View { frame(maxWidth: .infinity, alignment: .leading) }
+}
+
 struct Stat: View {
     let title: String
     let value: String

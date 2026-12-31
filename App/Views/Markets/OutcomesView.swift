@@ -103,6 +103,7 @@ struct OutcomeQuestionView: View {
         }
         .scrollContentBackground(.hidden)
         .themedBackground()
+        .compactTop()
         .screenBar(model.questionTitle(question))
     }
 }
@@ -144,6 +145,7 @@ struct OutcomeDetailView: View {
         }
         .scrollContentBackground(.hidden)
         .themedBackground()
+        .compactTop()
         .screenBar(L("Outcome"))
         .sheet(item: Binding(get: { trade.map { OutcomeTradeTarget(side: $0) } }, set: { trade = $0?.side })) { t in
             OutcomeTradeSheet(spec: spec, side: t.side)

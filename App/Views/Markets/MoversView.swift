@@ -74,6 +74,7 @@ struct MoversView: View {
         }
         .scrollContentBackground(.hidden)
         .themedBackground()
+        .compactTop()
         .screenBar(L("Movers"))
     }
 

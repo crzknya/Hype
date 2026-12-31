@@ -7,6 +7,9 @@ extension EnvironmentValues {
 }
 
 extension View {
+    /// Lists and forms leave an empty strip above their first section.
+    func compactTop() -> some View { contentMargins(.top, 8, for: .scrollContent) }
+
     /// The bar at the top of a screen: lower than the system one and closer to the clock, so more of the screen
     /// is left for its content. In landscape the system bar stays, or none where the screen has its own row.
     /// - Parameters:
@@ -37,8 +40,6 @@ struct ScreenBar<Leading: View, Center: View, Trailing: View>: ViewModifier {
     func body(content: Content) -> some View {
         let turned = vSize == .compact
         content
-            // Lists and forms leave an empty strip above their first section.
-            .contentMargins(.top, turned ? nil : 0, for: .scrollContent)
             .safeAreaBar(edge: .top, spacing: 0) {
                 if !turned {
                     row
