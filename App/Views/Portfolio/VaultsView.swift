@@ -166,11 +166,9 @@ struct VaultRow: View {
                         Text(v.name).font(.subheadline.bold()).lineLimit(1)
                         if v.isClosed { Badge(text: L("Closed"), color: .hlMuted) }
                     }
-                    HStack(spacing: 6) {
-                        Text("TVL \(Fmt.compactUsd(v.tvl))")
-                        if !v.leader.isEmpty { Text("· \(Address.short(v.leader))") }
-                    }
-                    .font(.caption2.monospaced()).foregroundStyle(Color.hlMuted)
+                    Text("TVL \(Fmt.compactUsd(v.tvl))" + (v.leader.isEmpty ? "" : " · " + Address.short(v.leader)))
+                        .font(.caption2.monospaced()).foregroundStyle(Color.hlMuted)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                     if let e = yours {
                         Text(L("Yours: {0}", Fmt.usd(e))).font(.caption2.bold()).foregroundStyle(Color.hlAccent)
                     }
