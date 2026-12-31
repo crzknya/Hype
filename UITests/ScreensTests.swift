@@ -223,6 +223,28 @@ final class ScreensTests: XCTestCase {
         shot("46-validators")
     }
 
+    /// Settings and the screens in them. A new theme rebuilds everything, and the open screen must stay.
+    func testSettings() {
+        launch(["theme": "neon"])
+        tap(app.tabBars.buttons["Settings"].firstMatch)
+        shot("50-settings")
+        frames("settings.txt")
+        for (n, page) in ["appearance", "orders", "notifications", "security", "connection", "performance"].enumerated() {
+            tap(app.buttons["settings-" + page].firstMatch)
+            shot("\(51 + n)-settings-" + page)
+            if page == "appearance" {
+                tap(app.buttons["Ocean"].firstMatch)
+                sleep(2)
+                shot("57-settings-ocean")
+                XCTAssertTrue(app.buttons["Graphite"].firstMatch.exists, "The themes closed after a change")
+            }
+            tap(app.buttons["Back"].firstMatch)
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        shot("58-settings-turned")
+    }
+
     /// Position cards fold to the two lines of the landscape layout, all at once or one by one.
     func testFoldedPositions() {
         launch(["tradeLayout": "sheet", "positionsFolded": "NO"])

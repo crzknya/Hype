@@ -1,186 +1,185 @@
 import SwiftUI
 import HyperCore
 
+/// Accounts and, below them, the settings by topic with their current values.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var adding = false
     @State private var creatingAgent = false
     @State private var connectingWallet = false
+    @State private var renewing: Account?
     @State private var pending: PendingConfirm?
-    @State private var renewingAgent = false
 
     var body: some View {
-        ScrollViewReader { proxy in
-            screen.onAppear {
-                guard model.returnToAppearance else { return }
-                model.returnToAppearance = false
-                Task {
-                    try? await Task.sleep(for: .milliseconds(50))
-                    proxy.scrollTo("appearance", anchor: .center)
+        @Bindable var model = model
+        // The path is kept in the model: a new theme or language rebuilds the screens.
+        NavigationStack(path: $model.settingsPath) {
+            ScrollView {
+                Group {
+                    if model.landscape {
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(spacing: 14) {
+                                accounts
+                                about
+                            }
+                            pages.padding(.top, 20)
+                        }
+                    } else {
+                        VStack(spacing: 14) {
+                            accounts
+                            pages
+                            about
+                        }
+                    }
                 }
+                .padding(12)
+            }
+            .themedBackground()
+            .screenBar(L("Settings"), back: false)
+            .navigationDestination(for: SettingsPage.self) { SettingsPageView(page: $0) }
+            .sheet(isPresented: $adding) { AddAccountView() }
+            .sheet(isPresented: $creatingAgent) { CreateAgentView() }
+            .sheet(isPresented: $connectingWallet) { ConnectWalletView(renew: nil) }
+            .sheet(item: $renewing) { ConnectWalletView(renew: $0) }
+            .confirmDialog($pending)
+        }
+    }
+
+    // MARK: Accounts
+
+    private var accounts: some View {
+        VStack(spacing: 10) {
+            RowCard(title: L("Accounts")) {
+                if model.accounts.isEmpty {
+                    Text(L("Connect a wallet to trade, or add any address to watch it."))
+                        .font(.subheadline).foregroundStyle(Color.hlMuted).padding(.vertical, 12)
+                }
+                ForEach(model.accounts) { accountRow($0) }
+                if let a = model.account, a.kind == .wallet, a.privateKey == nil {
+                    Button { renewing = a } label: {
+                        Label(L("Enable trading for {0}", a.name), systemImage: "bolt.fill")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Color.hlOrange)
+                            .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                HStack(spacing: 8) {
+                    addButton(L("Connect wallet"), "link") { connectingWallet = true }
+                    addButton(L("Key or address"), "plus") { adding = true }
+                }
+                .padding(.vertical, 10)
+            }
+            if model.account?.kind == .wallet && model.walletPairing != nil {
+                Card { WalletSessionSection() }
             }
         }
     }
 
-    @ViewBuilder
-    private var screen: some View {
-        @Bindable var model = model
-        NavigationStack {
-            Form {
-                Section {
-                    ForEach(model.accounts) { a in
-                        Button { model.activeAccountId = a.id } label: {
-                            HStack {
-                                Image(systemName: a.id == model.activeAccountId ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(a.id == model.activeAccountId ? Color.hlAccent : Color.hlMuted)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(a.name).foregroundStyle(.primary)
-                                    Text("\(Address.short(a.address)) · \(a.kind.title)\(a.vaultAddress.map { L(" · sub {0}", Address.short($0)) } ?? "")")
-                                        .font(.caption).foregroundStyle(Color.hlMuted)
-                                }
-                            }
-                        }
-                        .swipeActions {
-                            Button(L("Delete"), role: .destructive) { askRemove(a) }
-                        }
-                        .contextMenu {
-                            Button { UIPasteboard.general.string = Address.checksum(a.address) } label: { Label(L("Copy address"), systemImage: "doc.on.doc") }
-                            Button(role: .destructive) { askRemove(a) } label: { Label(L("Delete"), systemImage: "trash") }
-                        }
+    private func accountRow(_ a: Account) -> some View {
+        let active = a.id == model.activeAccountId
+        return HStack(spacing: 6) {
+            Button { model.activeAccountId = a.id } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: a.kind.icon)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(active ? Color.hlOnAccent : Color.hlAccent)
+                        .frame(width: 38, height: 38)
+                        .background(active ? Color.hlAccent : Color.hlAccent.opacity(0.15), in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(a.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1)
+                        Text("\(Address.short(a.address)) · \(kindTitle(a))\(a.vaultAddress.map { L(" · sub {0}", Address.short($0)) } ?? "")")
+                            .font(.caption).foregroundStyle(Color.hlMuted).lineLimit(1).minimumScaleFactor(0.8)
                     }
-                    Button { connectingWallet = true } label: {
-                        Label(L("Connect wallet (Rabby, MetaMask…)"), systemImage: "link.circle")
+                    Spacer(minLength: 4)
+                    if active {
+                        Image(systemName: "checkmark").font(.subheadline.bold()).foregroundStyle(Color.hlAccent)
                     }
-                    Button { adding = true } label: { Label(L("Add account with a key or address"), systemImage: "plus.circle") }
-                    if let acc = model.account, acc.kind == .wallet {
-                        Button { renewingAgent = true } label: {
-                            if acc.privateKey == nil {
-                                Label(L("Enable trading for {0}", acc.name), systemImage: "bolt.circle")
-                            } else {
-                                Label(L("Renew trading key for {0}", acc.name), systemImage: "arrow.clockwise.circle")
-                            }
-                        }
-                        Button { Task { await model.reconnectWallet() } } label: {
-                            Label(L("Reconnect {0}", model.connectedWalletApp.title), systemImage: "link")
-                        }
-                        .disabled(model.walletPairing != nil)
-                    }
-                    if model.account?.kind == .privateKey {
-                        Button { creatingAgent = true } label: { Label(L("Create an API wallet from this account"), systemImage: "key.viewfinder") }
-                    }
-                } header: {
-                    Text(L("Accounts"))
-                } footer: {
-                    Text(L("Connecting a wallet works like app.hyperliquid.xyz: you sign once in the wallet, then trade without prompts; withdrawals and transfers are confirmed in the wallet. Keys are stored in the Keychain on this device only."))
                 }
-
-                WalletSessionSection()
-                ReferralSection()
-
-                Section(L("Language")) {
-                    Picker(L("Language"), selection: $model.language) {
-                        ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                }
-
-                Section(L("Appearance")) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(L("Theme"))
-                        ThemeGrid()
-                    }
-                    .padding(.vertical, 4)
-                    .id("appearance")
-                    Picker(L("Trade screen layout"), selection: $model.tradeLayout) {
-                        ForEach(TradeLayout.allCases) { Text($0.title).tag($0) }
-                    }
-                    Text(model.tradeLayout.help + "\n\n" + L("Turn the phone sideways for the landscape layout: chart, positions, order book and order form on one screen."))
-                        .font(.caption).foregroundStyle(Color.hlMuted)
-                }
-
-                Section(L("Network")) {
-                    Picker(L("Network"), selection: $model.network) {
-                        ForEach(HLNetwork.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    HStack {
-                        Text("WebSocket")
-                        Spacer()
-                        ConnectionDot(connected: model.wsConnected)
-                        Text(model.wsConnected ? L("connected") : L("offline")).foregroundStyle(Color.hlMuted)
-                    }
-                    if !model.wsConnected, let e = model.wsError {
-                        Text(e).font(.caption).foregroundStyle(Color.hlRed)
-                    }
-                    Button(L("Reconnect")) { model.reconnectSocket() }
-                    SocketRatesRow()
-                }
-
-                Section {
-                    Toggle(L("Energy saving (experimental)"), isOn: $model.energySaving)
-                    Toggle(L("Performance overlay"), isOn: $model.perfOverlay)
-                    PerfDetails()
-                } header: {
-                    Text(L("Performance"))
-                } footer: {
-                    Text(L("Energy saving: the order book, trades and candles stream only while the Trade tab is open; prices, the book and trades refresh about once a second, the chart countdown every 5 s. Orders, positions and fills stay live.") + "\n\n" + L("CPU is the app's own load (100% = one core fully busy). Thermal state is the whole iPhone's. Leave the overlay off normally: measuring frame rate keeps the display refreshing."))
-                }
-
-                Section {
-                    VStack(alignment: .leading) {
-                        Text(L("Market order slippage: {0}", Fmt.pct(model.slippage, 1, signed: false)))
-                        Slider(value: $model.slippage, in: 0.001...0.1, step: 0.001)
-                    }
-                    Toggle(L("Confirm orders"), isOn: $model.confirmOrders)
-                    Toggle(L("Haptics"), isOn: $model.haptics)
-                    Toggle(L("Fill notifications"), isOn: $model.fillToasts)
-                    Toggle(L("Fill sound"), isOn: $model.fillSound)
-                    Toggle(L("Notify about fills in the background"), isOn: Binding(
-                        get: { model.backgroundFillAlerts },
-                        set: { on in
-                            if on { Task { model.backgroundFillAlerts = await FillAlerts.requestPermission() } }
-                            else { model.backgroundFillAlerts = false }
-                        }))
-                } header: {
-                    Text(L("Trade"))
-                } footer: {
-                    Text(L("A market order on Hyperliquid is an IOC limit at the best price ± slippage.") + " " + L("Closing positions uses at least 8%, market TP/SL 10%."))
-                }
-
-                Section {
-                    Toggle(L("{0} lock", Biometrics.name), isOn: Binding(
-                        get: { model.biometricLock },
-                        set: { v in
-                            Task {
-                                if await Biometrics.authenticate(reason: v ? L("Enable lock") : L("Disable lock")) {
-                                    model.biometricLock = v
-                                }
-                            }
-                        }))
-                    .disabled(!Biometrics.available)
-                    Toggle(L("Certificate pinning"), isOn: $model.certPinning)
-                } header: {
-                    Text(L("Security"))
-                } footer: {
-                    Text(L("Connections to api.hyperliquid.xyz are accepted only with a certificate from the CAs Hyperliquid uses, so a certificate installed on the phone or by the network cannot intercept them. Turn off only if the app cannot connect on a network you trust."))
-                }
-
-                Section(L("About")) {
-                    LabeledContent(L("Version"), value: BuildInfo.label)
-                    Link("Hyperliquid API Docs", destination: URL(string: "https://hyperliquid.gitbook.io/hyperliquid-docs")!)
-                    Link(L("Create an API wallet (app.hyperliquid.xyz/API)"), destination: URL(string: "https://app.hyperliquid.xyz/API")!)
-                    Text(L("Unofficial client. Leveraged trading carries high risk.")).font(.caption).foregroundStyle(Color.hlMuted)
-                }
+                .frame(minHeight: 56)
+                .contentShape(Rectangle())
             }
-            .scrollContentBackground(.hidden)
-            .themedBackground()
-            .screenBar(L("Settings"), back: false)
-            .sheet(isPresented: $adding) { AddAccountView() }
-            .sheet(isPresented: $creatingAgent) { CreateAgentView() }
-            .sheet(isPresented: $connectingWallet) { ConnectWalletView(renew: nil) }
-            .confirmDialog($pending)
-            .sheet(isPresented: $renewingAgent) { ConnectWalletView(renew: model.account) }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(active ? .isSelected : [])
+            Menu {
+                Button {
+                    UIPasteboard.general.string = Address.checksum(a.address)
+                    model.show(.success, L("Address copied"))
+                } label: { Label(L("Copy address"), systemImage: "doc.on.doc") }
+                // These act on the active account.
+                if active && a.kind == .wallet {
+                    if a.privateKey != nil {
+                        Button { renewing = a } label: { Label(L("Renew trading key"), systemImage: "arrow.clockwise") }
+                    }
+                    Button { Task { await model.reconnectWallet() } } label: {
+                        Label(L("Reconnect {0}", model.connectedWalletApp.title), systemImage: "link")
+                    }
+                    .disabled(model.walletPairing != nil)
+                }
+                if active && a.kind == .privateKey {
+                    Button { creatingAgent = true } label: { Label(L("Create an API wallet from this account"), systemImage: "key") }
+                }
+                Button(role: .destructive) { askRemove(a) } label: { Label(L("Delete"), systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.hlMuted)
+                    .frame(width: 34, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(L("Actions for {0}", a.name))
         }
+    }
+
+    /// A connected wallet by its app's name.
+    private func kindTitle(_ a: Account) -> String {
+        guard a.kind == .wallet, let app = a.walletApp.flatMap(WalletApp.init(rawValue:)), app != .other else { return a.kind.title }
+        return app.title
+    }
+
+    private func addButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity).frame(height: 40)
+                .background(Color.hlAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.hlAccent)
+    }
+
+    // MARK: Topics
+
+    private var pages: some View {
+        RowCard {
+            ForEach(SettingsPage.listed) { p in
+                NavigationLink(value: p) {
+                    SettingsRow(icon: p.icon, title: p.title, value: value(p), connected: p == .connection ? model.wsConnected : nil)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings-" + p.rawValue)
+            }
+        }
+    }
+
+    private func value(_ p: SettingsPage) -> String? {
+        switch p {
+        case .appearance: return model.theme.title
+        case .orders: return L("slippage {0}", Fmt.pct(model.slippage, 1, signed: false))
+        case .notifications: return model.fillToasts || model.fillSound || model.backgroundFillAlerts ? L("On") : L("Off")
+        case .security: return model.biometricLock ? Biometrics.name : L("no lock")
+        case .connection: return model.wsConnected ? model.network.title : L("offline")
+        case .performance: return model.energySaving ? L("energy saving") : nil
+        case .alerts: return nil
+        }
+    }
+
+    private var about: some View {
+        VStack(spacing: 3) {
+            Text("Hype \(BuildInfo.label)").textSelection(.enabled)
+            Text(L("Unofficial client. Leveraged trading carries high risk."))
+        }
+        .font(.caption).foregroundStyle(Color.hlMuted)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
     }
 
     private func askRemove(_ a: Account) {
@@ -214,6 +213,12 @@ struct AddAccountView: View {
                     }
                     .pickerStyle(.segmented)
                 } footer: { Text(kindHelp) }
+
+                if kind == .agent {
+                    Link(destination: URL(string: "https://app.hyperliquid.xyz/API")!) {
+                        Label(L("Create an API wallet (app.hyperliquid.xyz/API)"), systemImage: "arrow.up.right.square")
+                    }
+                }
 
                 if kind == .privateKey {
                     Section {
@@ -510,17 +515,24 @@ struct PerfDetails: View {
     @State private var perf = PerfMonitor.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(L("CPU (app)"), value: "\(Int(perf.cpu))%")
-            LabeledContent(L("Memory"), value: "\(Int(perf.memoryMB)) MB")
-            LabeledContent(L("Thermal state"), value: perf.thermalTitle)
-            LabeledContent(L("Frame rate"), value: "\(perf.fps) fps")
-            LabeledContent(L("Chart redraws"), value: "\(perf.chartDrawsPerSec)/s")
-            LabeledContent(L("WebSocket messages"), value: "\(perf.messagesPerSec)/s")
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
+            GridRow {
+                cell(L("CPU (app)"), "\(Int(perf.cpu))%")
+                cell(L("Memory"), "\(Int(perf.memoryMB)) MB")
+                cell(L("Frame rate"), "\(perf.fps) fps")
+            }
+            GridRow {
+                cell(L("Thermal state"), perf.thermalTitle)
+                cell(L("Chart redraws"), "\(perf.chartDrawsPerSec)/s")
+                cell(L("WebSocket messages"), "\(perf.messagesPerSec)/s")
+            }
         }
-        .font(.caption)
         .onAppear { perf.start() }
         .onDisappear { perf.stop() }
+    }
+
+    private func cell(_ title: String, _ value: String) -> some View {
+        Stat(title: title, value: value).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -535,9 +547,7 @@ struct ThemeGrid: View {
         LazyVGrid(columns: columns, spacing: 10) {
             ForEach(AppTheme.allCases) { t in
                 Button {
-                    guard t != model.theme else { return }
-                    model.returnToAppearance = true
-                    model.theme = t
+                    if t != model.theme { model.theme = t }
                 } label: {
                     VStack(spacing: 5) {
                         preview(t.palette, selected: t == model.theme)

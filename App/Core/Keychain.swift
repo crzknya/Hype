@@ -53,6 +53,14 @@ struct Account: Identifiable, Codable, Hashable {
             case .watch: return L("Watch-only")
             }
         }
+        var icon: String {
+            switch self {
+            case .wallet: return "link"
+            case .agent: return "key.fill"
+            case .privateKey: return "lock.fill"
+            case .watch: return "eye"
+            }
+        }
         var canTrade: Bool { self != .watch }
         var canTransfer: Bool { self == .privateKey || self == .wallet }
     }

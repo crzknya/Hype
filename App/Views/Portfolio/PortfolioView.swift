@@ -107,7 +107,7 @@ struct PortfolioView: View {
     @ViewBuilder
     private var noAccount: some View {
         EmptyState(text: L("No account connected.\nAdd an API wallet or a watch address in Settings."), icon: "person.crop.circle.badge.plus")
-        Button { model.tab = .settings } label: { Text(L("Open Settings")).foregroundStyle(Color.hlOnAccent) }
+        Button { model.openAccounts() } label: { Text(L("Open Settings")).foregroundStyle(Color.hlOnAccent) }
             .buttonStyle(.borderedProminent).tint(.hlAccent)
     }
 
@@ -729,7 +729,7 @@ struct AccountSwitcher: View {
                 }
             }
             Divider()
-            Button(L("Manage accounts")) { model.tab = .settings }
+            Button(L("Manage accounts")) { model.openAccounts() }
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: model.account?.kind == .watch ? "eye" : "person.crop.circle")

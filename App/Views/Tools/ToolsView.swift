@@ -294,7 +294,10 @@ struct AlertsView: View {
             } footer: {
                 Text(L("Alerts are checked in real time while the app is open and periodically in the background (iOS decides how often)."))
             }
+            .listRowBackground(Color.hlCard)
         }
+        .scrollContentBackground(.hidden)
+        .themedBackground()
         .screenBar(L("Price alerts"), trailing: { BarButton(icon: "plus", label: L("New alert")) { adding = true } })
         .sheet(isPresented: $adding) { AddAlertSheet(coin: model.selectedCoin) }
         .onAppear { Notifier.requestPermission() }

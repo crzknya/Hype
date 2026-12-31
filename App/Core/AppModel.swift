@@ -110,8 +110,8 @@ final class AppModel {
     var theme: AppTheme = AppTheme.current {
         didSet { AppTheme.current = theme; save(); ThemeAppearance.apply() }
     }
-    /// Settings open again at the themes after a change: a new theme rebuilds the screens.
-    @ObservationIgnored var returnToAppearance = false
+    /// The screen open in Settings; it stays open when a new theme or language rebuilds the screens.
+    var settingsPath: [SettingsPage] = []
     var language: AppLanguage = Loc.lang { didSet { Loc.lang = language; save() } }
 
     // MARK: Market data
@@ -914,6 +914,12 @@ final class AppModel {
             return "\(ch) \(Fmt.num(r, 1))/s"
         }
         return (now, parts.joined(separator: " · "))
+    }
+
+    /// The accounts in Settings, whatever screen was open there.
+    func openAccounts() {
+        settingsPath = []
+        tab = .settings
     }
 
     func reconnectSocket() {
