@@ -107,6 +107,8 @@ struct EquityReadout: View {
 struct RangeTotals: View {
     @Environment(AppModel.self) private var model
     let rangeId: String
+    /// The fees open the screen with the rates.
+    var feesLink = false
 
     var body: some View {
         if let r = model.portfolioRanges[rangeId] {
@@ -114,7 +116,15 @@ struct RangeTotals: View {
             HStack(alignment: .top, spacing: 8) {
                 cell(L("PnL"), Fmt.signedUsd(r.pnlChange), Color.pnl(r.pnlChange))
                 cell(L("Volume"), Fmt.compactUsd(r.volume))
-                cell(L("Fees"), s.map { Fmt.signedUsd(-$0.fees) } ?? "…")
+                let fees = s.map { Fmt.signedUsd(-$0.fees) } ?? "…"
+                if feesLink {
+                    NavigationLink { FeesView() } label: {
+                        cell(L("Fees") + " ›", fees).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    cell(L("Fees"), fees)
+                }
                 cell(L("Funding"), s.map { Fmt.signedUsd($0.funding) } ?? "…", s.map { Color.pnl($0.funding) } ?? .primary)
             }
         }

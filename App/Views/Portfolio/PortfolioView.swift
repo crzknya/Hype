@@ -7,6 +7,7 @@ import HyperCore
 struct PortfolioView: View {
     @Environment(AppModel.self) private var model
     @State private var tab: Tab = .balances
+    @State private var log: Log = .trades
     @State private var transfer: TransferKind?
     @State private var pending: PendingConfirm?
     @State private var showAccountType = false
@@ -19,7 +20,13 @@ struct PortfolioView: View {
     @State private var longHistoryFailed = false
 
     enum Tab: String, CaseIterable, Identifiable {
-        case balances = "Balances", positions = "Positions", orders = "Orders", twap = "TWAP", fills = "Trades", history = "Order history", funding = "Funding", ledger = "Transfers"
+        case balances = "Balances", positions = "Positions", orders = "Orders", history = "History"
+        var id: String { rawValue }
+    }
+
+    /// The parts of the history.
+    enum Log: String, CaseIterable, Identifiable {
+        case trades = "Trades", orders = "Orders", twap = "TWAP", funding = "Funding", transfers = "Transfers"
         var id: String { rawValue }
     }
 
@@ -72,9 +79,9 @@ struct PortfolioView: View {
                                 noAccount
                             } else {
                                 summaryCard
+                                actions
                                 chartCard
                                 performanceCard
-                                actions
                                 tabs
                                 content
                             }
@@ -230,7 +237,7 @@ struct PortfolioView: View {
                 Text(L("No history yet")).font(.caption).foregroundStyle(Color.hlMuted)
                     .frame(maxWidth: .infinity, minHeight: 60)
             }
-            RangeTotals(rangeId: range.rawValue)
+            RangeTotals(rangeId: range.rawValue, feesLink: true)
             if r != nil {
                 Text(L("PnL already includes fees and funding.")).font(.system(size: 10)).foregroundStyle(Color.hlMuted)
             }
@@ -304,61 +311,33 @@ struct PortfolioView: View {
 
     // MARK: Actions
 
+    /// What moves money, in one row. Vaults, staking, fees and sub-accounts are in Tools, the account type is in the summary.
     private var actions: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                actionTile(L("Deposit"), "arrow.down.circle") { transfer = .deposit }
-                actionTile(L("Withdraw"), "arrow.up.circle") { transfer = .withdraw }
-                actionTile(L("Send"), "paperplane") { transfer = .send }
-                if !model.isUnified && model.abstraction != nil {
-                    actionTile(L("Perps ⇄ Spot"), "arrow.left.arrow.right") { transfer = .classTransfer }
-                }
+        HStack(alignment: .top, spacing: 0) {
+            action(L("Deposit"), "arrow.down") { transfer = .deposit }
+            action(L("Withdraw"), "arrow.up") { transfer = .withdraw }
+            action(L("Send"), "paperplane") { transfer = .send }
+            if !model.isUnified && model.abstraction != nil {
+                action(L("Perps ⇄ Spot"), "arrow.left.arrow.right") { transfer = .classTransfer }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    chip(L("Swap stablecoins"), "arrow.triangle.2.circlepath") { showSwap = true }
-                    chip(L("EVM ⇄ Core"), "arrow.up.arrow.down") { showEvm = true }
-                    NavigationLink { VaultsView() } label: {
-                        chipLabel(L("Vaults"), "building.columns")
-                    }
-                    .buttonStyle(.plain)
-                    NavigationLink { StakingView() } label: {
-                        chipLabel(L("Staking"), "lock.square.stack")
-                    }
-                    .buttonStyle(.plain)
-                    NavigationLink { FeesView() } label: {
-                        chipLabel(model.feeInfo.map { L("Fees") + " " + FeesView.pct($0.effective.taker) } ?? L("Fees"), "percent")
-                    }
-                    .buttonStyle(.plain)
-                    NavigationLink { SubAccountsView() } label: {
-                        chipLabel(L("Sub-accounts"), "person.2")
-                    }
-                    .buttonStyle(.plain)
-                    chip(model.accountModeTitle, "slider.horizontal.3") { showAccountType = true }
-                }
-            }
+            action(L("Swap"), "arrow.triangle.2.circlepath") { showSwap = true }
+            action(L("EVM ⇄ Core"), "arrow.up.arrow.down") { showEvm = true }
         }
+        .padding(.vertical, 2)
     }
 
-    private func chip(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { chipLabel(title, icon) }.buttonStyle(.plain)
-    }
-
-    private func chipLabel(_ title: String, _ icon: String) -> some View {
-        Label(title, systemImage: icon)
-            .font(.system(size: 12, weight: .semibold))
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(Color.hlCard, in: Capsule())
-    }
-
-    private func actionTile(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.title3)
-                Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+    private func action(_ title: String, _ icon: String, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            VStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.hlAccent)
+                    .frame(width: 46, height: 46)
+                    .background(Color.hlAccent.opacity(0.15), in: Circle())
+                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(maxWidth: .infinity).padding(.vertical, 10)
-            .themedCard()
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -367,14 +346,13 @@ struct PortfolioView: View {
 
     private var tabs: some View {
         UnderlineTabs(items: Tab.allCases.map { .init(id: $0, title: L($0.rawValue), count: count($0)) },
-                      selection: $tab)
+                      selection: $tab, fill: true)
     }
 
     private func count(_ t: Tab) -> Int? {
         switch t {
         case .positions: return model.positions.count
-        case .orders: return model.openOrders.count + model.activeChases.count
-        case .twap: return model.twaps.count
+        case .orders: return model.openOrders.count + model.activeChases.count + model.twaps.count
         default: return nil
         }
     }
@@ -402,9 +380,11 @@ struct PortfolioView: View {
                 ForEach(model.positions) { PositionRow(position: $0, narrow: model.landscape) }
             }
         case .orders:
+            ForEach(model.twaps) { TwapRow(twap: $0) }
             ChaseList()
-            if model.openOrders.isEmpty && model.activeChases.isEmpty { EmptyState(text: L("No open orders")) }
-            else {
+            if model.openOrders.isEmpty {
+                if model.activeChases.isEmpty && model.twaps.isEmpty { EmptyState(text: L("No open orders")) }
+            } else {
                 if model.canTrade {
                     HStack {
                         Spacer()
@@ -418,22 +398,32 @@ struct PortfolioView: View {
                 }
                 ForEach(model.openOrders) { OrderRow(order: $0) }
             }
-        case .twap:
-            if model.twaps.isEmpty { EmptyState(text: L("No active TWAPs")) }
-            ForEach(model.twaps) { TwapRow(twap: $0) }
-            if !model.twapFills.isEmpty {
-                Text(L("TWAP fills")).font(.caption.bold()).foregroundStyle(Color.hlMuted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                ForEach(FillGroup.group(Array(model.twapFills.prefix(300))).prefix(100)) { FillGroupRow(group: $0) }
-            }
         case .history:
+            history
+        }
+    }
+
+    /// TWAP fills come separately from the trades; accounts without them don't need the part.
+    private var logs: [Log] { Log.allCases.filter { $0 != .twap || !model.twapFills.isEmpty } }
+
+    @ViewBuilder
+    private var history: some View {
+        let part = logs.contains(log) ? log : .trades
+        Picker("", selection: Binding(get: { part }, set: { log = $0 })) {
+            ForEach(logs) { Text(L($0.rawValue)).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        switch part {
+        case .trades:
+            FillsSection()
+        case .orders:
             if model.orderHistory.isEmpty { EmptyState(text: L("No orders yet")) }
             ForEach(model.orderHistory.prefix(200)) { HistoryOrderRow(entry: $0) }
-        case .fills:
-            FillsSection()
+        case .twap:
+            ForEach(FillGroup.group(Array(model.twapFills.prefix(300))).prefix(100)) { FillGroupRow(group: $0) }
         case .funding:
             FundingSection()
-        case .ledger:
+        case .transfers:
             if model.ledger.isEmpty { EmptyState(text: L("No deposits or transfers")) }
             ForEach(model.ledger.prefix(100)) { e in
                 HStack {
@@ -632,9 +622,10 @@ struct AccountTypeSheet: View {
 struct FillsSection: View {
     @Environment(AppModel.self) private var model
     @State private var period = 1
+    private static let periods: [(title: String, days: Double)] = [("24h", 1), ("7d", 7), ("30d", 30)]
 
     var body: some View {
-        let since = Date().addingTimeInterval(-[86400.0, 7 * 86400, 30 * 86400][period])
+        let since = Date().addingTimeInterval(-Self.periods[period].days * 86_400)
         let fills = model.fills.filter { $0.time >= since }
         let pnl = fills.reduce(0) { $0 + $1.closedPnl }
         let fees = fills.reduce(0) { $0 + model.feeUsd($1) }
@@ -642,11 +633,17 @@ struct FillsSection: View {
         let closed = fills.filter { $0.closedPnl != 0 }
         let wins = closed.filter { $0.closedPnl > 0 }.count
         VStack(spacing: 8) {
-            Picker("", selection: $period) {
-                Text(L("24h")).tag(0); Text(L("7d")).tag(1); Text(L("30d")).tag(2)
-            }
-            .pickerStyle(.segmented)
             Card {
+                HStack {
+                    Text(L("Results")).font(.subheadline.bold())
+                    Spacer()
+                    Menu {
+                        Picker("", selection: $period) { ForEach(Self.periods.indices, id: \.self) { Text(L(Self.periods[$0].title)).tag($0) } }
+                    } label: {
+                        HStack(spacing: 3) { Text(L(Self.periods[period].title)); Image(systemName: "chevron.down").font(.caption2) }
+                            .font(.subheadline.bold()).foregroundStyle(Color.hlAccent)
+                    }
+                }
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     GridRow {
                         Stat(title: L("Realized PnL"), value: Fmt.signedUsd(pnl), color: Color.pnl(pnl))
