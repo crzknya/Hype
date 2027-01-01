@@ -177,9 +177,24 @@ final class ScreensTests: XCTestCase {
         if let trades = expand.filter({ $0.frame.minY > 120 }).max(by: { $0.frame.minX < $1.frame.minX }) { tap(trades) }
         sleep(2)
         shot("70-trades-full")
+        // It opened the book the first time: the tab was set together with the presentation.
+        XCTAssertTrue(app.buttons["Trades"].firstMatch.isSelected, "The trades' button opened another tab")
         pickBTC("74-picker-over-trades")
         sleep(8)
         shot("75-trades-btc")
+        // The same screen has the book and the chart, turned too.
+        tap(app.buttons["Order book"].firstMatch)
+        shot("78-full-book")
+        tap(app.buttons["Chart"].firstMatch)
+        sleep(2)
+        shot("79-full-chart")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        shot("80-full-chart-turned")
+        tap(app.buttons["Trades"].firstMatch)
+        shot("81-full-trades-turned")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
         // An order in several parts says so when tapped. The list moves, so a miss is not a failure.
         let parts = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '×'")).firstMatch
         if parts.exists, parts.isHittable {
