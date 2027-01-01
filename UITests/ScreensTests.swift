@@ -303,6 +303,17 @@ final class ScreensTests: XCTestCase {
         sleep(4)
         shot("64-hype-chart-turned")
         XCUIDevice.shared.orientation = .portrait
+        sleep(3)
+        // The ruler shows the prices of its points on the scale: one tapped point, then both.
+        tap(app.buttons["Drawing tools"].firstMatch)
+        tap(app.buttons["Ruler"].firstMatch)
+        let at = { (x: Double, y: Double) in self.app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        at(0.3, 0.44).tap()
+        sleep(1)
+        shot("72-ruler-point")
+        at(0.55, 0.34).tap()
+        sleep(1)
+        shot("73-ruler")
         // A long name next to the three buttons of the all-in-one layout.
         app.terminate()
         launch(["tradeLayout": "combined", "selectedCoin": "@107"])

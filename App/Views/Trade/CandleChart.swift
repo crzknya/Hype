@@ -627,7 +627,7 @@ struct CandleChart: View {
                 }
             }
         }
-
+        drawRulerPrices(&ctx, plotW: plotW, mainH: mainH, dec: dec)
 
         // Volume
         if showVolume && L0.volH > 0 {
@@ -1481,11 +1481,56 @@ extension CandleChart {
         }
     }
 
+    private static func rulerColor(_ a: ChartPoint, _ b: ChartPoint) -> Color {
+        b.p >= a.p ? Color(red: 0.25, green: 0.55, blue: 1.0) : Color.hlRed
+    }
+
+    /// Prices of the ruler's points on the scale, over the other tags there, with a thin line from each point.
+    private func drawRulerPrices(_ ctx: inout GraphicsContext, plotW: CGFloat, mainH: CGFloat, dec: Int) {
+        let points: [ChartPoint], color: Color
+        if let r = ruler {
+            points = [r.a, r.b]
+            color = Self.rulerColor(r.a, r.b)
+        } else if drawing?.tool == .ruler, let a = pendingA {
+            points = [a]
+            color = Color.hlAccent
+        } else {
+            return
+        }
+        var plot = ctx
+        plot.clip(to: Path(CGRect(x: 0, y: 0, width: plotW, height: mainH)))
+        var tags: [(y: CGFloat, text: String)] = []
+        for point in points {
+            let p = screen(point)
+            guard p.y > 0, p.y < mainH else { continue }
+            var path = Path()
+            path.move(to: p); path.addLine(to: CGPoint(x: plotW, y: p.y))
+            plot.stroke(path, with: .color(color.opacity(0.6)), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+            let text = Fmt.price(point.p, decimals: dec)
+            if !tags.contains(where: { $0.text == text }) { tags.append((y: p.y, text: text)) }
+        }
+        tags.sort { $0.y < $1.y }
+        // Whole, and not under the LOG / A buttons at the bottom of the scale.
+        let top: CGFloat = 9, bottom = max(top + 17, mainH - 30)
+        for i in tags.indices { tags[i].y = min(max(tags[i].y, top), bottom) }
+        // Two close ones move apart.
+        if tags.count == 2, tags[1].y - tags[0].y < 17 {
+            let middle = min(max((tags[0].y + tags[1].y) / 2, top + 8.5), bottom - 8.5)
+            tags[0].y = middle - 8.5
+            tags[1].y = middle + 8.5
+        }
+        for tag in tags {
+            ctx.fill(Path(roundedRect: CGRect(x: plotW + 1, y: tag.y - 8, width: axisW - 2, height: 16), cornerRadius: 3), with: .color(color))
+            ctx.draw(Text(tag.text).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(.white),
+                     at: CGPoint(x: plotW + 4, y: tag.y), anchor: .leading)
+        }
+    }
+
     /// TradingView-like measurement: shaded box, price change (absolute and %), bars and time span.
     private func renderRuler(_ a: ChartPoint, _ b: ChartPoint, _ main: inout GraphicsContext, dec: Int) {
         let A = screen(a), B = screen(b)
         let up = b.p >= a.p
-        let color = up ? Color(red: 0.25, green: 0.55, blue: 1.0) : Color.hlRed
+        let color = Self.rulerColor(a, b)
         let r = CGRect(x: min(A.x, B.x), y: min(A.y, B.y), width: abs(B.x - A.x), height: abs(B.y - A.y))
         main.fill(Path(r), with: .color(color.opacity(0.16)))
         var v = Path()
