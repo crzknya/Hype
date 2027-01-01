@@ -73,7 +73,8 @@ final class AppModel {
     var minTradeUsd: Double = 0 {
         didSet {
             save()
-            bigTrades = Array(trades.filter { $0.px * $0.sz >= minTradeUsd }.prefix(300))
+            tape.minUsd = minTradeUsd
+            followTradeSteps()
         }
     }
     var indicators: [IndicatorConfig] = IndicatorConfig.defaults { didSet { save(); if !loading { updateFlow() } } }
@@ -134,12 +135,12 @@ final class AppModel {
     @ObservationIgnored private var midsFlushScheduled = false
     /// When the shown order-book snapshot arrived (for the staleness indicator).
     var bookReceivedAt: Date = .distantPast
-    var trades: [PublicTrade] = []
-    /// Trades passing the size filter, kept apart: on a busy market the 500 latest trades roll over in
-    /// seconds, and large ones would vanish from a filtered list almost at once.
-    var bigTrades: [PublicTrade] = []
-    /// What the trades list shows: everything, or the filtered buffer.
-    var visibleTrades: [PublicTrade] { minTradeUsd > 0 ? bigTrades : trades }
+    /// The latest trades as they came, to tell the known ones after a reconnection. The lists show `tape`.
+    @ObservationIgnored private var trades: [PublicTrade] = []
+    /// The trades put together by orders.
+    private(set) var tape = Tape()
+    /// Its steps apart from it: the filter menu shows them and must not be redrawn on every trade.
+    private(set) var tradeSteps: Tape.Steps?
     var candles: [Candle] = []
     var candlesLoading = false
     var wsConnected = false
@@ -264,6 +265,7 @@ final class AppModel {
         energySaving = d.bool(forKey: "energySaving")
         if d.object(forKey: "showChart") != nil { showChart = d.bool(forKey: "showChart") }
         minTradeUsd = d.double(forKey: "minTradeUsd")
+        tape.minUsd = minTradeUsd
         if let data = d.data(forKey: "indicators"), let ind = try? JSONDecoder().decode([IndicatorConfig].self, from: data) { indicators = ind }
         if d.object(forKey: "showVolume") != nil { showVolume = d.bool(forKey: "showVolume") }
         logScale = d.bool(forKey: "logScale")
@@ -471,7 +473,7 @@ final class AppModel {
         perps = []; spots = []; hip3 = []; hip3ByDex = [:]; perpDexs = []; marketById = [:]; mids = [:]; pendingMids = [:]
         metaLoaded = false
         spotTokens = [:]; categories = [:]; outcomeSpecs = []; outcomeQuestions = []; outcomeCtx = [:]; subAccounts = []; validators = []
-        book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; trades = []; bigTrades = []
+        book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; clearTrades()
         candles = []; sourceCandles = []; candleHistoryEnd = ""
         resetLocalBars()
         socket.setURL(network.ws)
@@ -830,12 +832,21 @@ final class AppModel {
         let gap = tradesInterrupted && fresh.count == new.count && !tradeLog.isEmpty
         tradesInterrupted = false
         guard !fresh.isEmpty else { return }
-        collectForBars(fresh.reversed().sorted { $0.time < $1.time }, gap: gap)
+        let inOrder = fresh.reversed().sorted { $0.time < $1.time }
+        collectForBars(inOrder, gap: gap)
         trades = Array((fresh + trades).prefix(500))
-        if minTradeUsd > 0 {
-            let big = fresh.filter { $0.px * $0.sz >= minTradeUsd }
-            if !big.isEmpty { bigTrades = Array((big + bigTrades).prefix(300)) }
-        }
+        tape.add(inOrder)
+        followTradeSteps()
+    }
+
+    private func clearTrades() {
+        trades = []
+        tape = Tape(minUsd: minTradeUsd)
+        followTradeSteps()
+    }
+
+    private func followTradeSteps() {
+        if tradeSteps != tape.steps { tradeSteps = tape.steps }
     }
 
     /// Energy saving: trades are added once a second instead of on every message.
@@ -863,7 +874,7 @@ final class AppModel {
         socket.unsubscribe(.map([("type", .str("activeAssetCtx")), ("coin", .str(old))]))
         socket.unsubscribe(.map([("type", .str("bbo")), ("coin", .str(old))]))
         if let u = userAddress { socket.unsubscribe(.map([("type", .str("activeAssetData")), ("user", .str(u)), ("coin", .str(old))])) }
-        book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; trades = []; bigTrades = []; candles = []; sourceCandles = []; candleHistoryEnd = ""; activeAsset = ActiveAssetData()
+        book = OrderBook(); bookReceivedAt = .distantPast; bbo = nil; clearTrades(); candles = []; sourceCandles = []; candleHistoryEnd = ""; activeAsset = ActiveAssetData()
         resetLocalBars()
         pendingPrice = nil
         subscribeCoin(selectedCoin)
@@ -1554,7 +1565,7 @@ final class AppModel {
             let new = data.array.filter { $0["coin"].str == selectedCoin }.map {
                 PublicTrade(px: $0["px"].dbl, sz: $0["sz"].dbl, isBuy: $0["side"].str == "B",
                             time: Date(timeIntervalSince1970: $0["time"].dbl / 1000), tid: $0["tid"].int64 ?? Int64.random(in: 0...Int64.max),
-                            buyer: $0["users"][0].string?.lowercased(), seller: $0["users"][1].string?.lowercased())
+                            hash: $0["hash"].str, buyer: $0["users"][0].string?.lowercased(), seller: $0["users"][1].string?.lowercased())
             }
             guard !new.isEmpty else { return }
             if energySaving { scheduleTradesFlush(new) } else { addTrades(new) }

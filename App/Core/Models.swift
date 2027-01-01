@@ -474,22 +474,6 @@ struct BestBidAsk: Equatable {
     let ask: Double
 }
 
-struct PublicTrade: Identifiable, Hashable {
-    let px: Double
-    let sz: Double
-    let isBuy: Bool
-    let time: Date
-    let tid: Int64
-    /// Buyer and seller addresses (the stream's `users`).
-    var buyer: String? = nil
-    var seller: String? = nil
-    var id: Int64 { tid }
-
-    /// The side that crossed the spread: the buyer on a buy (side B), the seller on a sell.
-    var taker: String? { isBuy ? buyer : seller }
-    var maker: String? { isBuy ? seller : buyer }
-}
-
 enum CandleInterval: RawRepresentable, Hashable, Identifiable {
     case s1, m1, m3, m5, m15, m30, h1, h2, h4, h8, h12, d1, d3, w1, M1
     /// A candle per number of trades / per traded USD, whatever time that takes.

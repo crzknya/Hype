@@ -163,14 +163,22 @@ struct TradeFilterMenu: View {
     @Environment(AppModel.self) private var model
     static let presets: [Double] = [0, 500, 1_000, 5_000, 10_000, 50_000, 100_000]
 
+    /// What the bright rows mean in this market.
+    private var note: String {
+        guard let steps = model.tradeSteps else { return L("Trades by size") }
+        return L("Highlighted from {0}, brighter from {1}", Self.label(steps.large), Self.label(steps.huge))
+    }
+
     var body: some View {
         Menu {
-            ForEach(Self.presets, id: \.self) { v in
-                Button {
-                    model.minTradeUsd = v
-                } label: {
-                    let title = v == 0 ? L("All trades") : "> " + Self.label(v)
-                    if model.minTradeUsd == v { Label(title, systemImage: "checkmark") } else { Text(title) }
+            Section(note) {
+                ForEach(Self.presets, id: \.self) { v in
+                    Button {
+                        model.minTradeUsd = v
+                    } label: {
+                        let title = v == 0 ? L("All trades") : "> " + Self.label(v)
+                        if model.minTradeUsd == v { Label(title, systemImage: "checkmark") } else { Text(title) }
+                    }
                 }
             }
         } label: {
@@ -187,6 +195,7 @@ struct TradeFilterMenu: View {
 extension TradeFilterMenu {
     /// "$500", "$1K", "$50K" — short labels without trailing ".0".
     static func label(_ v: Double) -> String {
+        if v >= 1_000_000 { return "$" + Fmt.input(v / 1_000_000, 1) + "M" }
         if v >= 1_000 { return "$" + Fmt.input(v / 1_000, 1) + "K" }
         return "$" + Fmt.input(v, 0)
     }
@@ -204,19 +213,21 @@ struct TradesPanel: View {
     /// The rows share the height given to the panel.
     var fill = false
     @AppStorage(SizeUnitButton.key) private var showUsd = false
-    @State private var picked: PublicTrade?
+    @State private var picked: Tape.Order?
 
     var body: some View {
-        let trades = model.visibleTrades
+        let trades = model.tape.visible
+        let steps = model.tradeSteps
         VStack(spacing: 1) {
             if wide { wideHeader } else if !dense { compactHeader }
             ForEach(trades.prefix(limit)) { t in
                 Group {
-                    if wide { wideRow(t) } else { compactRow(t) }
+                    let look = Look(Tape.level(t.usd, steps), isBuy: t.isBuy)
+                    if wide { wideRow(t, look) } else { compactRow(t, look) }
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    guard t.buyer != nil || t.seller != nil else { return }
+                    guard t.taker != nil || t.maker != nil else { return }
                     picked = t
                     Haptics.tap(enabled: model.haptics)
                 }
@@ -225,7 +236,7 @@ struct TradesPanel: View {
                 // Few trades yet: the rows keep the height they will have in a full list.
                 ForEach(0..<max(0, limit - trades.count), id: \.self) { _ in Color.clear.rowHeight(17, fill: true) }
             }
-            if model.trades.isEmpty {
+            if model.tape.isEmpty {
                 ProgressView().padding()
             } else if trades.isEmpty {
                 Text(L("No trades above {0} yet", TradeFilterMenu.label(model.minTradeUsd)))
@@ -249,8 +260,14 @@ struct TradesPanel: View {
             }
             Button(L("Cancel"), role: .cancel) {}
         } message: { t in
-            Text(L("{0} {1} at {2} · {3}. The taker crossed the spread (market or aggressive order); the maker's resting limit order was filled.",
-                   t.isBuy ? L("Buy") : L("Sell"), Fmt.num(t.sz, min(market.szDecimals, 4)), Fmt.price(t.px), Fmt.compactUsd(t.px * t.sz)))
+            let side = t.isBuy ? L("Buy") : L("Sell"), size = Fmt.num(t.sz, min(market.szDecimals, 4))
+            if t.parts > 1 {
+                Text(L("{0} {1} at {2} on average · {3}. One order, filled in {4} parts. The taker crossed the spread (market or aggressive order).",
+                       side, size, Fmt.price(t.averagePx), Fmt.compactUsd(t.usd), "\(t.parts)"))
+            } else {
+                Text(L("{0} {1} at {2} · {3}. The taker crossed the spread (market or aggressive order); the maker's resting limit order was filled.",
+                       side, size, Fmt.price(t.px), Fmt.compactUsd(t.usd)))
+            }
         }
     }
 
@@ -267,17 +284,62 @@ struct TradesPanel: View {
         .padding(.bottom, besideBook ? 2 : 0)
     }
 
-    private func compactRow(_ t: PublicTrade) -> some View {
-        HStack(spacing: 4) {
-            Text(Fmt.price(t.px)).foregroundStyle(t.isBuy ? Color.hlGreen : Color.hlRed)
-            Spacer()
-            Text(Fmt.compact(showUsd ? t.sz * t.px : t.sz))
-            Text(String(Fmt.time(t.time).suffix(5))).foregroundStyle(Color.hlMuted).frame(width: 40, alignment: .trailing)
+    /// The larger the order, the brighter its row.
+    private struct Look {
+        let level: Tape.Level?
+        let side: Color
+
+        init(_ level: Tape.Level?, isBuy: Bool) {
+            self.level = level
+            side = isBuy ? Color.hlGreen : Color.hlRed
         }
-        .font(.system(size: besideBook || dense ? 11 : 10, design: .monospaced))
+
+        var weight: Font.Weight { level == .huge ? .bold : .regular }
+        /// On the bright row the colour of the side is behind the text.
+        var price: Color { level == .huge ? .primary : side }
+        var size: Color { level == .small ? .primary.opacity(0.62) : .primary }
+        var time: Color { level == .huge ? .primary.opacity(0.75) : Color.hlMuted }
+
+        @ViewBuilder var background: some View {
+            if level == .large || level == .huge {
+                RoundedRectangle(cornerRadius: 3).fill(side.opacity(level == .huge ? 0.42 : 0.16))
+            }
+        }
+    }
+
+    /// How many trades a large order came in.
+    private func partsText(_ t: Tape.Order, _ look: Look, size: CGFloat) -> Text? {
+        guard t.parts > 1, look.level == .large || look.level == .huge else { return nil }
+        return Text("×\(t.parts)").font(.system(size: size, design: .monospaced)).foregroundStyle(Color.primary.opacity(0.75))
+    }
+
+    private func compactRow(_ t: Tape.Order, _ look: Look) -> some View {
+        Group {
+            if let parts = partsText(t, look, size: 9) {
+                // Narrow columns have no room for it next to a long size.
+                ViewThatFits(in: .horizontal) {
+                    compactLine(t, look, parts: parts)
+                    compactLine(t, look)
+                }
+            } else {
+                compactLine(t, look)
+            }
+        }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .rowHeight(dense ? 15 : 16, fill: fill)
+        .background { look.background.padding(.horizontal, -3) }
+    }
+
+    private func compactLine(_ t: Tape.Order, _ look: Look, parts: Text? = nil) -> some View {
+        HStack(spacing: 4) {
+            Text(Fmt.price(t.px)).foregroundStyle(look.price)
+            Spacer(minLength: 0)
+            parts
+            Text(Fmt.compact(showUsd ? t.usd : t.sz)).foregroundStyle(look.size)
+            Text(String(Fmt.time(t.time).suffix(5))).fontWeight(.regular).foregroundStyle(look.time).frame(width: 40, alignment: .trailing)
+        }
+        .font(.system(size: besideBook || dense ? 11 : 10, weight: look.weight, design: .monospaced))
     }
 
     /// Full-screen: four evenly spread columns.
@@ -293,24 +355,24 @@ struct TradesPanel: View {
         .padding(.bottom, 2)
     }
 
-    private func wideRow(_ t: PublicTrade) -> some View {
-        let usd = t.px * t.sz
-        let big = usd >= 100_000
-        let color = t.isBuy ? Color.hlGreen : Color.hlRed
-        return HStack(spacing: 8) {
-            Text(Fmt.price(t.px)).foregroundStyle(color).frame(maxWidth: .infinity, alignment: .leading)
-            Text(Fmt.num(t.sz, min(market.szDecimals, 4))).frame(maxWidth: .infinity, alignment: .trailing)
-            Text(Fmt.compactUsd(usd)).fontWeight(big ? .bold : .regular).foregroundStyle(big ? color : .primary)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            Text(Fmt.time(t.time)).foregroundStyle(Color.hlMuted).frame(maxWidth: .infinity, alignment: .trailing)
+    private func wideRow(_ t: Tape.Order, _ look: Look) -> some View {
+        HStack(spacing: 8) {
+            Text(Fmt.price(t.px)).foregroundStyle(look.price).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 4) {
+                partsText(t, look, size: 10)
+                Text(Fmt.num(t.sz, min(market.szDecimals, 4))).foregroundStyle(look.size)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            Text(Fmt.compactUsd(t.usd)).foregroundStyle(look.size).frame(maxWidth: .infinity, alignment: .trailing)
+            Text(Fmt.time(t.time)).fontWeight(.regular).foregroundStyle(look.time).frame(maxWidth: .infinity, alignment: .trailing)
         }
         // Same type and row height as the side-by-side order book.
-        .font(.system(size: 12, design: .monospaced))
+        .font(.system(size: 12, weight: look.weight, design: .monospaced))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .padding(.horizontal, 4)
         .frame(height: 20)
-        .background(color.opacity(big ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 4))
+        .background { look.background }
     }
 }
 

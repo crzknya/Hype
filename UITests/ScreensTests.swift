@@ -170,6 +170,20 @@ final class ScreensTests: XCTestCase {
         shot("31-order-sheet")
         XCTAssertTrue(app.buttons["Long ZEC"].firstMatch.exists, "The order form did not open")
         tap(app.buttons["Close"].firstMatch)
+        // By now there were enough orders to tell the large ones.
+        sleep(8)
+        shot("69-large-trades")
+        let expand = app.buttons.matching(identifier: "Full screen").allElementsBoundByIndex
+        if let trades = expand.filter({ $0.frame.minY > 120 }).max(by: { $0.frame.minX < $1.frame.minX }) { tap(trades) }
+        sleep(2)
+        shot("70-trades-full")
+        // An order in several parts says so when tapped. The list moves, so a miss is not a failure.
+        let parts = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '×'")).firstMatch
+        if parts.exists, parts.isHittable {
+            parts.tap()
+            sleep(1)
+            shot("71-order-in-parts")
+        }
     }
 
     /// The low bar of the portrait screens, the denser market lists, and going back without the system bar.
