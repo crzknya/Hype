@@ -75,8 +75,12 @@ struct ScreenBar<Leading: View, Center: View, Trailing: View>: ViewModifier {
                 trailing
             }
         } else {
-            ZStack {
-                Group {
+            BarRow {
+                HStack(spacing: 8) {
+                    if back { BackButton() }
+                    leading
+                }
+                HStack(spacing: 0) {
                     if hasCenter {
                         center
                     } else {
@@ -85,15 +89,34 @@ struct ScreenBar<Leading: View, Center: View, Trailing: View>: ViewModifier {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .padding(.horizontal, BarIcon.size + 8)
-                HStack(spacing: 8) {
-                    if back { BackButton() }
-                    leading
-                    Spacer(minLength: 0)
-                    trailing
-                }
+                HStack(spacing: 8) { trailing }
             }
         }
+    }
+}
+
+/// Buttons at both ends; the centre in the middle of the bar, or moved aside when the buttons need the room.
+private struct BarRow: Layout {
+    private let spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return CGSize(width: proposal.width ?? sizes.reduce(0) { $0 + $1.width },
+                      height: proposal.height ?? sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let leading = subviews[0].sizeThatFits(.unspecified).width
+        let trailing = subviews[2].sizeThatFits(.unspecified).width
+        let left = leading > 0 ? leading + spacing : 0
+        let right = trailing > 0 ? trailing + spacing : 0
+        let room = ProposedViewSize(width: max(0, bounds.width - left - right), height: bounds.height)
+        let width = min(subviews[1].sizeThatFits(room).width, room.width ?? 0)
+        let x = min(max((bounds.width - width) / 2, left), bounds.width - right - width)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+        subviews[1].place(at: CGPoint(x: bounds.minX + x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: bounds.height))
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
     }
 }
 

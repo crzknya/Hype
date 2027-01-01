@@ -145,6 +145,18 @@ final class ScreensTests: XCTestCase {
         tap(app.buttons["size-unit"].firstMatch)
         shot("49-all-in-one-usd")
         tap(app.buttons["size-unit"].firstMatch)
+        // The buttons of the bar hide the chart and the book with the trades.
+        let chart = app.buttons["Chart"].firstMatch, bookAndTrades = app.buttons["Order book and trades"].firstMatch
+        tap(chart)
+        shot("65-no-chart")
+        XCTAssertFalse(app.buttons["1h"].firstMatch.exists, "The chart is still there")
+        tap(bookAndTrades)
+        shot("66-positions-only")
+        XCTAssertFalse(app.buttons["size-unit"].firstMatch.exists, "The book is still there")
+        tap(chart)
+        shot("67-no-book")
+        tap(bookAndTrades)
+        XCTAssertTrue(app.buttons["size-unit"].firstMatch.exists, "The book did not come back")
         // The handle under the book: about seven rows more.
         let handle = app.otherElements["Resize the order book"].firstMatch
         XCTAssertTrue(handle.exists, "No handle under the book")
@@ -277,6 +289,12 @@ final class ScreensTests: XCTestCase {
         sleep(4)
         shot("64-hype-chart-turned")
         XCUIDevice.shared.orientation = .portrait
+        // A long name next to the three buttons of the all-in-one layout.
+        app.terminate()
+        launch(["tradeLayout": "combined", "selectedCoin": "@107"])
+        tap(app.tabBars.buttons["Trade"].firstMatch)
+        sleep(6)
+        shot("68-long-name")
     }
 
     /// Position cards fold to the two lines of the landscape layout, all at once or one by one.

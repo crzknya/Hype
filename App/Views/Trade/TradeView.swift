@@ -39,6 +39,10 @@ struct TradeView: View {
     @State private var dragStartHeight: Double?
     /// Its own height: with ten rows of the book, two folded positions still fit above the tab bar.
     @AppStorage("allInOneChartHeight") private var combinedChartHeight = 234.0
+    /// The chart keeps another height for the time the book is hidden; 0 = not set yet.
+    @AppStorage("allInOneChartHeightNoBook") private var chartHeightNoBook = 0.0
+    @AppStorage("allInOneChart") private var combinedChart = true
+    @AppStorage("allInOneBook") private var combinedBook = true
     @State private var page = 0               // tabs layout: 0 chart, 1 order
     @State private var pageSide: Bool?        // side requested when switching to the order tab
     @State private var orderSheet: OrderSheetRequest?
@@ -129,8 +133,21 @@ struct TradeView: View {
                 withAnimation { model.showChart.toggle() }
             }
         } else {
+            if model.tradeLayout == .combined {
+                panelSwitch("chart.xyaxis.line", L("Chart"), $combinedChart)
+                panelSwitch("list.bullet.rectangle", L("Order book and trades"), $combinedBook)
+            }
             BarButton(icon: "arrow.up.left.and.arrow.down.right", label: L("Full screen")) { chartFullScreen = true }
         }
+    }
+
+    /// Shows or hides a part of the all-in-one layout.
+    private func panelSwitch(_ icon: String, _ label: String, _ on: Binding<Bool>) -> some View {
+        BarButton(icon: icon, label: label, color: on.wrappedValue ? Color.hlAccent : Color.hlMuted.opacity(0.7)) {
+            withAnimation(.easeOut(duration: 0.2)) { on.wrappedValue.toggle() }
+            Haptics.tap(enabled: model.haptics)
+        }
+        .accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
     }
 
     // MARK: Layouts
@@ -208,9 +225,11 @@ struct TradeView: View {
     /// Everything to watch on one screen; the order form comes as a sheet.
     @ViewBuilder
     private func combinedLayout(_ m: Market) -> some View {
-        chartSection(m)
-        BookAndTrades(market: m) { tab in depthTab = tab; depthFullScreen = true }
-            .padding(.horizontal, 10)
+        if combinedChart { chartSection(m) }
+        if combinedBook {
+            BookAndTrades(market: m) { tab in depthTab = tab; depthFullScreen = true }
+                .padding(.horizontal, 10)
+        }
         AccountPanel(coin: m.id, underTrades: true).padding(.horizontal, 10)
     }
 
@@ -275,9 +294,18 @@ struct TradeView: View {
     }
 
     private var chartHeight: Double {
-        get { model.tradeLayout == .combined ? combinedChartHeight : model.chartHeight }
+        get {
+            guard model.tradeLayout == .combined else { return model.chartHeight }
+            return combinedBook || chartHeightNoBook == 0 ? combinedChartHeight : chartHeightNoBook
+        }
         nonmutating set {
-            if model.tradeLayout == .combined { combinedChartHeight = newValue } else { model.chartHeight = newValue }
+            if model.tradeLayout != .combined {
+                model.chartHeight = newValue
+            } else if combinedBook {
+                combinedChartHeight = newValue
+            } else {
+                chartHeightNoBook = newValue
+            }
         }
     }
 

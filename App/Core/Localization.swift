@@ -439,6 +439,7 @@ enum Translations {
         "{0}. On spot {1}.": "{0}. На споте {1}.",
         "Back": "Назад",
         "Order book and trades together": "Стакан и сделки вместе",
+        "Order book and trades": "Стакан и сделки",
         "All in one": "Всё вместе",
         "Chart, order book with trades beside it, and positions together. Tap Trade again or a price in the book for the order form.": "График, стакан рядом со сделками и позиции на одном экране. Форма ордера открывается повторным нажатием на «Торговля» или по цене в стакане.",
         "Resize the order book": "Изменить высоту стакана",
