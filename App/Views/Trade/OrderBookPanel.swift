@@ -382,6 +382,7 @@ struct MarketDepthScreen: View {
     @Environment(\.dismiss) private var dismiss
     let market: Market
     @State var tab: Int
+    @State private var showPicker = false
 
     var body: some View {
         NavigationStack {
@@ -406,11 +407,13 @@ struct MarketDepthScreen: View {
                 }
                 // The book opens on the spread (asks above, bids below); the trades list from the newest.
                 .defaultScrollAnchor(tab == 0 ? .center : .top)
-                .id(tab)
+                .id("\(market.id) \(tab)")
             }
             .themedBackground()
             .screenBar(market.name, back: false,
-                       leading: { BarButton(icon: "xmark", label: L("Close")) { dismiss() } })
+                       leading: { BarButton(icon: "xmark", label: L("Close")) { dismiss() } },
+                       center: { MarketButton { showPicker = true } })
+            .sheet(isPresented: $showPicker) { MarketPickerSheet() }
         }
     }
 }

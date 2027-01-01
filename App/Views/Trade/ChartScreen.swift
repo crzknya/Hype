@@ -81,6 +81,7 @@ struct ChartToolbar: View {
     @Environment(AppModel.self) private var model
     /// Landscape full screen: closing and the market's name live in this row, there is no navigation bar.
     var title: String? = nil
+    var onTitle: () -> Void = {}
     var onClose: (() -> Void)? = nil
     var onFullScreen: (() -> Void)? = nil
     var onIndicators: () -> Void
@@ -101,8 +102,19 @@ struct ChartToolbar: View {
         HStack(spacing: 4) {
             if let onClose { CloseIconButton(action: onClose).padding(.leading, 10) }
             if let title {
-                Text(title).font(.system(size: 14, weight: .bold)).foregroundStyle(Color.primary)
-                    .lineLimit(1).fixedSize().padding(.leading, 6)
+                Button(action: onTitle) {
+                    HStack(spacing: 3) {
+                        Text(title).font(.system(size: 14, weight: .bold))
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(Color.hlAccent)
+                    .lineLimit(1).fixedSize()
+                    .frame(height: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(L("Select market"))
+                .padding(.leading, 6)
             }
             HStack(spacing: 2) {
                 ForEach(shownIntervals) { iv in
@@ -328,6 +340,7 @@ struct ChartScreen: View {
     @Environment(\.dismiss) private var dismiss
     let market: Market
     @State private var showIndicators = false
+    @State private var showPicker = false
     @Environment(\.verticalSizeClass) private var vSize
 
     var body: some View {
@@ -344,7 +357,8 @@ struct ChartScreen: View {
                     }
                     .padding(.horizontal, 12)
                 }
-                ChartToolbar(title: landscape ? market.name : nil, onClose: landscape ? { dismiss() } : nil,
+                ChartToolbar(title: landscape ? market.name : nil, onTitle: { showPicker = true },
+                             onClose: landscape ? { dismiss() } : nil,
                              onIndicators: { showIndicators = true })
                     .padding(.top, landscape ? 8 : 0)
                 PriceChartView(market: market, keepsPlace: false)
@@ -359,8 +373,10 @@ struct ChartScreen: View {
             .themedBackground()
             // In landscape the height belongs to the chart; the price is on its scale.
             .screenBar(market.name, back: false, landscape: .hidden,
-                       leading: { BarButton(icon: "xmark", label: L("Close")) { dismiss() } })
+                       leading: { BarButton(icon: "xmark", label: L("Close")) { dismiss() } },
+                       center: { MarketButton { showPicker = true } })
             .sheet(isPresented: $showIndicators) { IndicatorsSheet() }
+            .sheet(isPresented: $showPicker) { MarketPickerSheet() }
         }
     }
 }

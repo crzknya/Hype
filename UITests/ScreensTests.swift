@@ -177,6 +177,9 @@ final class ScreensTests: XCTestCase {
         if let trades = expand.filter({ $0.frame.minY > 120 }).max(by: { $0.frame.minX < $1.frame.minX }) { tap(trades) }
         sleep(2)
         shot("70-trades-full")
+        pickBTC("74-picker-over-trades")
+        sleep(8)
+        shot("75-trades-btc")
         // An order in several parts says so when tapped. The list moves, so a miss is not a failure.
         let parts = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '×'")).firstMatch
         if parts.exists, parts.isHittable {
@@ -228,6 +231,9 @@ final class ScreensTests: XCTestCase {
         let expand = app.buttons.matching(identifier: "Full screen").allElementsBoundByIndex
         if let chart = expand.min(by: { $0.frame.minY < $1.frame.minY }) { tap(chart) }
         shot("38-chart")
+        pickBTC("76-picker-over-chart")
+        sleep(3)
+        shot("77-chart-btc")
         tap(app.buttons["Close"].firstMatch)
         tap(app.tabBars.buttons["Portfolio"].firstMatch)
         shot("39-portfolio")
@@ -368,6 +374,15 @@ final class ScreensTests: XCTestCase {
         tap(field)
         app.typeText(text)
         tap(app.buttons["Done"].firstMatch)
+    }
+
+    /// The name in the bar of a full-screen chart or trades switches to another market.
+    private func pickBTC(_ name: String) {
+        tap(app.buttons.matching(identifier: "market").firstMatch)
+        shot(name)
+        tap(app.staticTexts["BTC"].firstMatch)
+        let now = app.buttons.matching(NSPredicate(format: "identifier == 'market' AND label BEGINSWITH 'BTC'")).firstMatch
+        XCTAssertTrue(now.waitForExistence(timeout: 5), "The market did not change")
     }
 
     private func tap(_ e: XCUIElement) {

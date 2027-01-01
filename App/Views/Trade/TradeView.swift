@@ -60,7 +60,7 @@ struct TradeView: View {
             .themedBackground()
             // The landscape page has its own header row; the height belongs to the chart.
             .screenBar(L("Trade"), back: false, landscape: .hidden,
-                       leading: { favoriteButton }, center: { marketButton }, trailing: { chartButton })
+                       leading: { favoriteButton }, center: { MarketButton { showPicker = true } }, trailing: { chartButton })
             // No keyboard toolbar here: its floating Done covered the Long / Short button; the order bar
             // carries its own Done while the keyboard is up.
             .sheet(isPresented: $showPicker) { MarketPickerSheet() }
@@ -102,22 +102,6 @@ struct TradeView: View {
     }
 
     // MARK: Bar
-
-    private var marketButton: some View {
-        Button { showPicker = true } label: {
-            HStack(spacing: 4) {
-                Text(model.selectedMarket?.name ?? model.selectedCoin).font(.headline)
-                if let m = model.selectedMarket, !m.isSpot { Badge(text: "\(m.maxLeverage)x") }
-                if let m = model.selectedMarket, m.isSpot { Badge(text: "SPOT", color: Color.hlOrange) }
-                if let m = model.selectedMarket, m.isHip3 { Badge(text: m.dex, color: Color.hlOrange) }
-                Image(systemName: "chevron.down").font(.caption)
-            }
-            .foregroundStyle(Color.hlAccent)
-            .frame(height: BarIcon.size)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
 
     private var favoriteButton: some View {
         let on = model.favorites.contains(model.selectedCoin)
@@ -327,6 +311,30 @@ struct TradeView: View {
             )
             .accessibilityLabel(L("Resize chart"))
             .padding(.bottom, -Self.spacing)
+    }
+}
+
+/// The selected market's name in a bar; a tap opens the list of markets.
+struct MarketButton: View {
+    @Environment(AppModel.self) private var model
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(model.selectedMarket?.name ?? model.selectedCoin).font(.headline)
+                if let m = model.selectedMarket, !m.isSpot { Badge(text: "\(m.maxLeverage)x") }
+                if let m = model.selectedMarket, m.isSpot { Badge(text: "SPOT", color: Color.hlOrange) }
+                if let m = model.selectedMarket, m.isHip3 { Badge(text: m.dex, color: Color.hlOrange) }
+                Image(systemName: "chevron.down").font(.caption)
+            }
+            .foregroundStyle(Color.hlAccent)
+            .frame(height: BarIcon.size)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(L("Select market"))
+        .accessibilityIdentifier("market")
     }
 }
 
