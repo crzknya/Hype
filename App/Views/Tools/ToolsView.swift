@@ -24,16 +24,17 @@ struct ToolsView: View {
                         tile(L("Sub-accounts"), "person.2", model.subAccounts.isEmpty ? nil : "\(model.subAccounts.count)") { SubAccountsView() }
                     }
                     section(L("Market")) {
-                        tile(L("Price alerts"), "bell.badge", model.alerts.isEmpty ? nil : L("active: {0}", model.alerts.count)) { AlertsView() }
                         tile(L("Funding scanner"), "percent") { FundingScannerView() }
                         tile(L("Top gainers & losers"), "chart.line.uptrend.xyaxis") { MoversView() }
+                        tile(L("HYPE buyback"), "cart", buyback) { BuybackView() }
                     }
                     section(L("Calculators")) {
                         tile(L("Position size by risk"), "scalemass") { PositionSizeCalculator() }
                         tile(L("PnL & ROE"), "function") { PnlCalculator() }
                         tile(L("Liquidation price"), "exclamationmark.triangle") { LiquidationCalculator() }
                     }
-                    section(L("Protection")) {
+                    section(L("Alerts and protection")) {
+                        tile(L("Price alerts"), "bell.badge", model.alerts.isEmpty ? nil : L("active: {0}", model.alerts.count)) { AlertsView() }
                         tile(L("Auto-cancel orders"), "timer") { DeadMansSwitchView() }
                     }
                 }
@@ -46,12 +47,20 @@ struct ToolsView: View {
                 await model.refreshStakingIfOld()
             }
             .task(id: model.masterAddress) { await model.refreshStakingIfOld() }
+            .task { await model.refreshBuybackIfOld() }
         }
     }
 
     private var referral: String? {
         guard let f = model.feeInfo, f.referral > 0 else { return nil }
         return L("{0} on fees", FeesView.discount(f.referral))
+    }
+
+    /// Days until the next payout.
+    private var buyback: String? {
+        let now = Date().timeIntervalSince1970 * 1000
+        guard let next = model.buyback?.expected(now: now).first else { return nil }
+        return L("in {0} d", Int(max(0, next.time - now) / Buyback.day))
     }
 
     // MARK: Cards

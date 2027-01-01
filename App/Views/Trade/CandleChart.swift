@@ -19,6 +19,16 @@ final class ChartViewportCache {
     var log = false
 }
 
+/// A moment marked on the chart with a vertical line and a label.
+struct ChartEvent: Equatable {
+    /// Milliseconds.
+    let time: Double
+    let label: String
+    let color: Color
+    /// Still ahead.
+    var expected = false
+}
+
 /// What the chart needs to show and edit drawings (nil = a chart without drawings).
 struct ChartDrawingContext {
     var drawings: [ChartDrawing]
@@ -55,6 +65,8 @@ struct CandleChart: View {
     let candles: [Candle]
     let lines: [PriceLine]
     var layers = ChartLayers()
+    /// Moments marked with a vertical line.
+    var events: [ChartEvent] = []
     var decimals: Int? = nil
     var showVolume = true
     var logScale = false
@@ -512,6 +524,19 @@ struct CandleChart: View {
         var main = ctx
         main.clip(to: Path(CGRect(x: 0, y: 0, width: plotW, height: mainH)))
 
+        // Events: the line on the candle that has the moment, behind the candles.
+        let marks: [(x: CGFloat, event: ChartEvent)] = events.compactMap { e -> (x: CGFloat, event: ChartEvent)? in
+            guard let first = candles.first, e.time >= first.t else { return nil }
+            let xx = xOf(index: index(ofTime: e.time).rounded(.down))
+            guard xx > 0, xx < plotW else { return nil }
+            return (x: xx, event: e)
+        }
+        for m in marks {
+            var path = Path()
+            path.move(to: CGPoint(x: m.x, y: 0)); path.addLine(to: CGPoint(x: m.x, y: mainH))
+            main.stroke(path, with: .color(m.event.color.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: m.event.expected ? [5, 4] : [1.5, 3]))
+        }
+
         // Bollinger fill
         for b in layers.bands {
             var path = Path()
@@ -542,6 +567,8 @@ struct CandleChart: View {
         for series in layers.overlays {
             strokeSeries(&main, series, r: r, x: x, y: y)
         }
+
+        drawEventLabels(&main, marks, plotW: plotW, mainH: mainH)
 
         // High / low of the visible range.
         if let hl = layers.highLow { drawHighLow(&main, hl, r: r, x: x, y: y, plotW: plotW, mainH: mainH, dec: dec) }
@@ -710,6 +737,23 @@ struct CandleChart: View {
 
     /// Highest high and lowest low among the candles on screen: a short leader from the wick tip and the price
     /// (optionally the distance from the last price in %).
+    /// At the bottom of the price pane, the newest first: one that would run into the next is left out.
+    private func drawEventLabels(_ ctx: inout GraphicsContext, _ marks: [(x: CGFloat, event: ChartEvent)], plotW: CGFloat, mainH: CGFloat) {
+        var limit = plotW
+        for m in marks.sorted(by: { $0.x > $1.x }) where !m.event.label.isEmpty {
+            let text = ctx.resolve(Text(m.event.label).font(.system(size: 9, weight: .semibold)).foregroundColor(m.event.color))
+            let size = text.measure(in: CGSize(width: plotW, height: 20))
+            let w = size.width + 8
+            let minX = min(max(m.x - w / 2, 2), plotW - w - 2)
+            guard minX >= 0, minX + w < limit else { continue }
+            limit = minX - 2
+            let pill = Path(roundedRect: CGRect(x: minX, y: mainH - size.height - 6, width: w, height: size.height + 4), cornerRadius: 3)
+            ctx.fill(pill, with: .color(Color.hlBg.opacity(0.85)))
+            ctx.stroke(pill, with: .color(m.event.color.opacity(0.6)), lineWidth: 0.5)
+            ctx.draw(text, at: CGPoint(x: minX + 4, y: mainH - 4 - size.height / 2), anchor: .leading)
+        }
+    }
+
     private func drawHighLow(_ ctx: inout GraphicsContext, _ hl: (color: Color, showPercent: Bool), r: Range<Int>,
                              x: (Int) -> CGFloat, y: (Double) -> CGFloat, plotW: CGFloat, mainH: CGFloat, dec: Int) {
         var hi: Int?, lo: Int?

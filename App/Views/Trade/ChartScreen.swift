@@ -13,6 +13,7 @@ struct PriceChartView: View {
         ZStack {
             CandleChart(candles: model.candles, lines: model.chartLines(market),
                         layers: model.chartLayers(),
+                        events: model.chartEvents(market),
                         decimals: nil, showVolume: model.showVolume,
                         logScale: model.logScale, intervalSeconds: model.interval.seconds,
                         evenTime: model.interval.tradeSize == nil, progress: model.localBarProgress,
@@ -42,6 +43,9 @@ struct PriceChartView: View {
             DrawingOverlay(coin: market.id)
         }
         .onChange(of: market.id) { _, _ in model.selectedDrawingId = nil }
+        .task(id: model.showsBuybacks(market)) {
+            if model.showsBuybacks(market) { await model.refreshBuybackIfOld() }
+        }
         .onChange(of: key) { _, _ in if keepsPlace { model.chartPlace = nil } }
     }
 
@@ -382,6 +386,9 @@ struct IndicatorsSheet: View {
                         Toggle(L("Alert prices on the scale"), isOn: $model.chartLineSettings.alertPrices)
                     }
                     Toggle(L("Last price line"), isOn: $model.chartLineSettings.lastPrice)
+                    if model.selectedMarket?.base == "HYPE" {
+                        Toggle(L("HYPE buyback payouts"), isOn: $model.chartLineSettings.buybacks)
+                    }
                     Toggle(L("Line labels"), isOn: $model.chartLineSettings.labels)
                 } header: {
                     Text(L("Lines on chart"))

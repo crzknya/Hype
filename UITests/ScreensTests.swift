@@ -222,6 +222,12 @@ final class ScreensTests: XCTestCase {
         sleep(3)
         shot("41-tools")
         frames("tools.txt")
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'HYPE buyback'")).firstMatch)
+        sleep(4)
+        shot("61-buyback")
+        app.swipeUp()
+        shot("62-buyback-below")
+        tap(app.buttons["Back"].firstMatch)
         tap(app.buttons["tools-fees"].firstMatch)
         sleep(2)
         shot("42-fees")
@@ -258,6 +264,18 @@ final class ScreensTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(3)
         shot("58-settings-turned")
+    }
+
+    /// Payouts to the Assistance Fund on the daily HYPE chart.
+    func testBuybackMarks() {
+        launch(["tradeLayout": "sheet", "selectedCoin": "HYPE", "interval": "1d"])
+        tap(app.tabBars.buttons["Trade"].firstMatch)
+        sleep(7)
+        shot("63-hype-chart")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        shot("64-hype-chart-turned")
+        XCUIDevice.shared.orientation = .portrait
     }
 
     /// Position cards fold to the two lines of the landscape layout, all at once or one by one.

@@ -189,16 +189,19 @@ struct ChartLineSettings: Codable, Equatable {
     var lastPrice = true
     var labels = true
     var alertPrices = true
+    /// Payouts to the Assistance Fund, on the HYPE chart.
+    var buybacks = true
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case position, liquidation, orders, alerts, lastPrice, labels, alertPrices }
+    enum CodingKeys: String, CodingKey { case position, liquidation, orders, alerts, lastPrice, labels, alertPrices, buybacks }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func v(_ k: CodingKeys) -> Bool { (try? c.decodeIfPresent(Bool.self, forKey: k)) ?? true }
         position = v(.position); liquidation = v(.liquidation); orders = v(.orders); alerts = v(.alerts)
         lastPrice = v(.lastPrice); labels = v(.labels); alertPrices = v(.alertPrices)
+        buybacks = v(.buybacks)
     }
 
     static func load() -> ChartLineSettings {

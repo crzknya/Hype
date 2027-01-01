@@ -208,6 +208,11 @@ final class AppModel {
     var staking: StakingInfo?
     @ObservationIgnored var stakingLoadedAt = Date.distantPast
     var validators: [Validator] = []
+    /// The HYPE buyback: the same for every account.
+    var buyback: Buyback?
+    var buybackFund: BuybackFund?
+    @ObservationIgnored var buybackLoadedAt = Date.distantPast
+    var buybackReminder = BuybackReminder.load()
 
     // MARK: UI
     var tab: AppTab = .markets { didSet { if oldValue != tab { updateMarketStreams(); updateFlow() } } }
@@ -449,6 +454,8 @@ final class AppModel {
         Task { await refreshHistoryThrottled() }
         Task { await refreshFees() }
         Task { await loadLimits() }
+        // The reminders are set three payouts ahead, with the sums known at that time.
+        if buybackReminder != .off { Task { await refreshBuybackIfOld() } }
     }
 
     func stop() {
