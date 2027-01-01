@@ -224,7 +224,7 @@ final class AppModel {
     /// Choices on the trade screen that must survive the change of layout when the phone turns.
     var tradeView = TradeViewState()
     /// Scroll position of the trade screen's chart; the key is its market and interval.
-    @ObservationIgnored var chartPlace: (key: String, place: ChartPlace)?
+    let chartPlace = ChartPlaceMemory()
     var toast: Toast?
     var locked = false
     var pendingPrice: Double?      // price tapped in order book -> order form

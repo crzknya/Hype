@@ -11,7 +11,7 @@ struct LandscapeTrade: View {
     let onPickMarket: () -> Void
     let onFullScreen: () -> Void
     let onIndicators: () -> Void
-    let onDepth: (Int) -> Void
+    let onDepth: (MarketTab) -> Void
 
     @AppStorage("landscapeBook") private var showBook = true
     @AppStorage(LandscapeTrade.formKey) private var showForm = true
@@ -324,7 +324,7 @@ private struct LandscapeHeader: View {
 private struct LandscapeBook: View {
     let market: Market
     let both: Bool
-    let onDepth: (Int) -> Void
+    let onDepth: (MarketTab) -> Void
     @AppStorage("landscapeBookTab") private var tab = 0
     @State private var height: CGFloat = 0
 
@@ -346,7 +346,7 @@ private struct LandscapeBook: View {
             HStack(spacing: 2) {
                 UnderlineTabs(items: [.init(id: 0, title: L("Book")), .init(id: 1, title: L("Trades"))],
                               selection: $tab, spacing: 12)
-                Button { onDepth(tab) } label: {
+                Button { onDepth(tab == 0 ? .book : .trades) } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 11))
                         .frame(width: 24, height: 30)

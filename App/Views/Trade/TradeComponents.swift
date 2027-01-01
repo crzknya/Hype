@@ -13,7 +13,7 @@ struct TradeViewState {
 struct MarketDataTabs: View {
     @Environment(AppModel.self) private var model
     let market: Market
-    let onExpand: (Int) -> Void
+    let onExpand: (MarketTab) -> Void
     enum Tab: Hashable { case book, trades, positions, orders, fills, funding }
 
     var body: some View {
@@ -30,13 +30,13 @@ struct MarketDataTabs: View {
                     .init(id: Tab.funding, title: L("Funding")),
                 ], selection: $model.tradeView.dataTab, spacing: 12, fill: true)
             switch model.tradeView.dataTab {
-            case .book: SideBySideBook(market: market, onExpand: { onExpand(0) })
+            case .book: SideBySideBook(market: market, onExpand: { onExpand(.book) })
             case .trades:
                 VStack(spacing: 2) {
                     HStack(spacing: 4) {
                         Spacer()
                         TradeFilterMenu()
-                        expandButton { onExpand(1) }
+                        expandButton { onExpand(.trades) }
                     }
                     TradesPanel(market: market, limit: 30, wide: true)
                 }
@@ -54,7 +54,7 @@ struct BookBesideTrades: View {
     let market: Market
     /// Price levels on each side of the book.
     let rows: Int
-    let onExpand: (Int) -> Void
+    let onExpand: (MarketTab) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -62,13 +62,13 @@ struct BookBesideTrades: View {
                 HStack(spacing: 2) {
                     Text(L("Book")).font(.system(size: 14, weight: .semibold))
                     Spacer()
-                    expandButton { onExpand(0) }
+                    expandButton { onExpand(.book) }
                 }
                 .panelTitle(height: 26)
                 OrderBookPanel(market: market, rows: rows, fill: true)
             }
             VStack(spacing: 4) {
-                TradesTitle { onExpand(1) }.panelTitle(height: 26)
+                TradesTitle { onExpand(.trades) }.panelTitle(height: 26)
                 // As tall as the book: two rows a level, and one more for its middle row.
                 TradesPanel(market: market, limit: rows * 2 + 1, besideBook: true, fill: true)
             }
@@ -81,16 +81,16 @@ struct BookBesideTrades: View {
 struct BookAndTrades: View {
     @Environment(AppModel.self) private var model
     let market: Market
-    let onExpand: (Int) -> Void
+    let onExpand: (MarketTab) -> Void
     @AppStorage("allInOneRows") private var rows = 10
     @State private var dragStart: Int?
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
-                SideBySideBook(market: market, rows: rows, dense: true, onExpand: { onExpand(0) })
+                SideBySideBook(market: market, rows: rows, dense: true, onExpand: { onExpand(.book) })
                 VStack(spacing: 2) {
-                    TradesTitle { onExpand(1) }.panelTitle(height: 24)
+                    TradesTitle { onExpand(.trades) }.panelTitle(height: 24)
                     TradesPanel(market: market, limit: rows, dense: true)
                 }
                 .frame(width: 142)

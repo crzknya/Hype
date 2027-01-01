@@ -1,15 +1,22 @@
 import SwiftUI
 
+/// Where a chart was scrolled and zoomed to. Nothing is redrawn when it changes.
+final class ChartPlaceMemory {
+    var last: (key: String, place: ChartPlace)?
+}
+
 /// Candle chart bound to the app model (selected market, interval, indicators).
 struct PriceChartView: View {
     @Environment(AppModel.self) private var model
     let market: Market
     var inScrollingPage = false
-    /// The trade screen's chart keeps its scroll position when the phone turns; the full-screen one starts anew.
-    var keepsPlace = true
+    /// The trade screen's chart keeps its scroll position when the phone turns; the full-screen one starts anew
+    /// and has a memory of its own.
+    var ownPlace: ChartPlaceMemory? = nil
 
     var body: some View {
         let key = "\(market.id)-\(model.interval.rawValue)"
+        let memory = ownPlace ?? model.chartPlace
         ZStack {
             CandleChart(candles: model.candles, lines: model.chartLines(market),
                         layers: model.chartLayers(),
@@ -21,8 +28,8 @@ struct PriceChartView: View {
                         onNeedHistory: { Task { await model.loadOlderCandles() } },
                         initialSpacing: model.chartSpacing,
                         onSpacingChange: { model.chartSpacing = $0 },
-                        initialPlace: keepsPlace && model.chartPlace?.key == key ? model.chartPlace?.place : nil,
-                        onPlaceChange: { if keepsPlace { model.chartPlace = (key, $0) } },
+                        initialPlace: memory.last?.key == key ? memory.last?.place : nil,
+                        onPlaceChange: { memory.last = (key, $0) },
                         verticalSwipeScrollsPage: inScrollingPage,
                         clockInterval: model.energySaving ? 5 : 1,
                         onToggleLog: { model.logScale.toggle() },
@@ -46,7 +53,7 @@ struct PriceChartView: View {
         .task(id: model.showsBuybacks(market)) {
             if model.showsBuybacks(market) { await model.refreshBuybackIfOld() }
         }
-        .onChange(of: key) { _, _ in if keepsPlace { model.chartPlace = nil } }
+        .onChange(of: key) { _, _ in memory.last = nil }
     }
 
     /// Drawings of this market and the drawing panel state, for the chart.
@@ -79,10 +86,8 @@ struct PriceChartView: View {
 /// Interval picker with indicator and full-screen buttons.
 struct ChartToolbar: View {
     @Environment(AppModel.self) private var model
-    /// Landscape full screen: closing and the market's name live in this row, there is no navigation bar.
-    var title: String? = nil
-    var onTitle: () -> Void = {}
-    var onClose: (() -> Void)? = nil
+    /// Landscape full screen: there is no bar, and what it has lives in this row.
+    var leading: AnyView? = nil
     var onFullScreen: (() -> Void)? = nil
     var onIndicators: () -> Void
     @State private var showTimeframes = false
@@ -100,22 +105,7 @@ struct ChartToolbar: View {
     var body: some View {
         VStack(spacing: 6) {
         HStack(spacing: 4) {
-            if let onClose { CloseIconButton(action: onClose).padding(.leading, 10) }
-            if let title {
-                Button(action: onTitle) {
-                    HStack(spacing: 3) {
-                        Text(title).font(.system(size: 14, weight: .bold))
-                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-                    }
-                    .foregroundStyle(Color.hlAccent)
-                    .lineLimit(1).fixedSize()
-                    .frame(height: 28)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(L("Select market"))
-                .padding(.leading, 6)
-            }
+            leading
             HStack(spacing: 2) {
                 ForEach(shownIntervals) { iv in
                     Button { model.interval = iv } label: {
@@ -332,52 +322,6 @@ struct TimeframeSheet: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? Color.hlAccent.opacity(0.6) : .clear, lineWidth: 1))
         }
         .buttonStyle(.plain)
-    }
-}
-
-struct ChartScreen: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let market: Market
-    @State private var showIndicators = false
-    @State private var showPicker = false
-    @Environment(\.verticalSizeClass) private var vSize
-
-    var body: some View {
-        let landscape = vSize == .compact
-        let px = model.lastPrice(market.id)
-        let change = market.prevDayPx > 0 && px > 0 ? px / market.prevDayPx - 1 : market.change24h
-        NavigationStack {
-            VStack(spacing: landscape ? 4 : 8) {
-                if !landscape {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(Fmt.price(px)).font(.system(size: 22, weight: .bold, design: .monospaced)).foregroundStyle(Color.pnl(change))
-                        Text(Fmt.pct(change)).font(.subheadline.monospaced()).foregroundStyle(Color.pnl(change))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 12)
-                }
-                ChartToolbar(title: landscape ? market.name : nil, onTitle: { showPicker = true },
-                             onClose: landscape ? { dismiss() } : nil,
-                             onIndicators: { showIndicators = true })
-                    .padding(.top, landscape ? 8 : 0)
-                PriceChartView(market: market, keepsPlace: false)
-                    .padding(.horizontal, 6)
-                    .padding(.bottom, landscape ? 2 : 6)
-                if !landscape {
-                    Text(L("Pinch to zoom · drag to scroll · long-press for crosshair"))
-                        .font(.caption2).foregroundStyle(Color.hlMuted)
-                        .padding(.bottom, 4)
-                }
-            }
-            .themedBackground()
-            // In landscape the height belongs to the chart; the price is on its scale.
-            .screenBar(market.name, back: false, landscape: .hidden,
-                       leading: { BarButton(icon: "xmark", label: L("Close")) { dismiss() } },
-                       center: { MarketButton { showPicker = true } })
-            .sheet(isPresented: $showIndicators) { IndicatorsSheet() }
-            .sheet(isPresented: $showPicker) { MarketPickerSheet() }
-        }
     }
 }
 

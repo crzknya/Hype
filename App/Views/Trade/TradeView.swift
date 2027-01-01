@@ -31,9 +31,7 @@ struct TradeView: View {
     @Environment(AppModel.self) private var model
     @State private var showPicker = false
     @State private var rightPanel = 0   // classic layout: 0 book, 1 trades
-    @State private var depthFullScreen = false
-    @State private var depthTab = 0
-    @State private var chartFullScreen = false
+    @State private var fullScreen: MarketTab?
     @State private var showIndicators = false
     @State private var orderBar = OrderBarState()
     @State private var dragStartHeight: Double?
@@ -78,13 +76,10 @@ struct TradeView: View {
             .sheet(item: $orderSheet) { req in
                 if let m = model.selectedMarket { OrderSheet(market: m, isBuy: req.isBuy) }
             }
-            .fullScreenCover(isPresented: $chartFullScreen) {
-                if let m = model.selectedMarket { ChartScreen(market: m) }
+            .fullScreenCover(item: $fullScreen) { tab in
+                if let m = model.selectedMarket { MarketScreen(market: m, tab: tab) }
             }
             .sheet(isPresented: $showIndicators) { IndicatorsSheet() }
-            .fullScreenCover(isPresented: $depthFullScreen) {
-                if let m = model.selectedMarket { MarketDepthScreen(market: m, tab: depthTab) }
-            }
             .onChange(of: model.pendingPrice) { _, p in
                 // A price tapped in the book opens the order form where it isn't on screen.
                 guard p != nil else { return }
@@ -121,7 +116,7 @@ struct TradeView: View {
                 panelSwitch("chart.xyaxis.line", L("Chart"), $combinedChart)
                 panelSwitch("list.bullet.rectangle", L("Order book and trades"), $combinedBook)
             }
-            BarButton(icon: "arrow.up.left.and.arrow.down.right", label: L("Full screen")) { chartFullScreen = true }
+            BarButton(icon: "arrow.up.left.and.arrow.down.right", label: L("Full screen")) { fullScreen = .chart }
         }
     }
 
@@ -164,9 +159,9 @@ struct TradeView: View {
         if let m = model.selectedMarket {
             LandscapeTrade(market: m, bar: orderBar,
                            onPickMarket: { showPicker = true },
-                           onFullScreen: { chartFullScreen = true },
+                           onFullScreen: { fullScreen = .chart },
                            onIndicators: { showIndicators = true },
-                           onDepth: { tab in depthTab = tab; depthFullScreen = true })
+                           onDepth: { fullScreen = $0 })
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -175,7 +170,7 @@ struct TradeView: View {
     @ViewBuilder
     private func sheetLayout(_ m: Market) -> some View {
         chartSection(m)
-        MarketDataTabs(market: m) { tab in depthTab = tab; depthFullScreen = true }
+        MarketDataTabs(market: m) { fullScreen = $0 }
             .padding(.horizontal, 10)
     }
 
@@ -191,7 +186,7 @@ struct TradeView: View {
         .onChange(of: page) { _, p in if p == 0 { pageSide = nil } }
         if page == 0 {
             chartSection(m)
-            MarketDataTabs(market: m) { tab in depthTab = tab; depthFullScreen = true }
+            MarketDataTabs(market: m) { fullScreen = $0 }
                 .padding(.horizontal, 10)
         } else {
             formAndBook(m)
@@ -211,7 +206,7 @@ struct TradeView: View {
     private func combinedLayout(_ m: Market) -> some View {
         if combinedChart { chartSection(m) }
         if combinedBook {
-            BookAndTrades(market: m) { tab in depthTab = tab; depthFullScreen = true }
+            BookAndTrades(market: m) { fullScreen = $0 }
                 .padding(.horizontal, 10)
         }
         AccountPanel(coin: m.id, underTrades: true).padding(.horizontal, 10)
@@ -243,7 +238,7 @@ struct TradeView: View {
                 HStack(spacing: 2) {
                     UnderlineTabs(items: [.init(id: 0, title: L("Book")), .init(id: 1, title: L("Trades"))],
                                   selection: $rightPanel, spacing: 12)
-                    Button { depthTab = rightPanel; depthFullScreen = true } label: {
+                    Button { fullScreen = rightPanel == 0 ? .book : .trades } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.system(size: 11))
                             .frame(width: 22, height: 28)
@@ -267,7 +262,7 @@ struct TradeView: View {
     private func chartSection(_ m: Market) -> some View {
         VStack(spacing: 0) {
             // Full screen is in the navigation bar except in the classic layout (its bar button toggles the chart).
-            ChartToolbar(onFullScreen: model.tradeLayout == .classic ? { chartFullScreen = true } : nil,
+            ChartToolbar(onFullScreen: model.tradeLayout == .classic ? { fullScreen = .chart } : nil,
                          onIndicators: { showIndicators = true })
                 .padding(.bottom, 4)
             PriceChartView(market: m, inScrollingPage: true)
@@ -317,19 +312,24 @@ struct TradeView: View {
 /// The selected market's name in a bar; a tap opens the list of markets.
 struct MarketButton: View {
     @Environment(AppModel.self) private var model
+    /// In a row of small buttons: the name alone.
+    var compact = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Text(model.selectedMarket?.name ?? model.selectedCoin).font(.headline)
-                if let m = model.selectedMarket, !m.isSpot { Badge(text: "\(m.maxLeverage)x") }
-                if let m = model.selectedMarket, m.isSpot { Badge(text: "SPOT", color: Color.hlOrange) }
-                if let m = model.selectedMarket, m.isHip3 { Badge(text: m.dex, color: Color.hlOrange) }
-                Image(systemName: "chevron.down").font(.caption)
+                Text(model.selectedMarket?.name ?? model.selectedCoin).font(compact ? .system(size: 14, weight: .bold) : .headline)
+                if let m = model.selectedMarket, !compact {
+                    if m.isSpot { Badge(text: "SPOT", color: Color.hlOrange) } else { Badge(text: "\(m.maxLeverage)x") }
+                    if m.isHip3 { Badge(text: m.dex, color: Color.hlOrange) }
+                }
+                Image(systemName: "chevron.down").font(compact ? .system(size: 10, weight: .semibold) : .caption)
             }
             .foregroundStyle(Color.hlAccent)
-            .frame(height: BarIcon.size)
+            .lineLimit(1)
+            .fixedSize(horizontal: compact, vertical: false)
+            .frame(height: compact ? 28 : BarIcon.size)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
