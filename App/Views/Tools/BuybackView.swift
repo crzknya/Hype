@@ -68,7 +68,7 @@ struct BuybackView: View {
             HStack(alignment: .top, spacing: 12) {
                 Stat(title: L("Usual day"), value: usual > 0 ? Fmt.compactUsd(usual) : "—").column()
                 Stat(title: L("Not spent yet"), value: Fmt.compactUsd(f.usdc)).column()
-                Stat(title: L("HYPE since the payout"), value: since.map { Fmt.pct($0, 1) } ?? "—", color: Color.pnl(since ?? 0)).column()
+                Stat(title: L("HYPE since payout"), value: since.map { Fmt.pct($0, 1) } ?? "—", color: Color.pnl(since ?? 0)).column()
             }
             if f.days.count > 1 { days(f.days, b) }
             if f.hype > 0 {

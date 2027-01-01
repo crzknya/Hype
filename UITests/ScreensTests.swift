@@ -222,7 +222,8 @@ final class ScreensTests: XCTestCase {
         sleep(3)
         shot("41-tools")
         frames("tools.txt")
-        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'HYPE buyback'")).firstMatch)
+        // The days until the payout come first in its label.
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'HYPE buyback'")).firstMatch)
         sleep(4)
         shot("61-buyback")
         app.swipeUp()

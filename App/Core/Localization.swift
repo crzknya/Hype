@@ -303,7 +303,7 @@ enum Translations {
         "{0}× the usual": "{0}× от обычного",
         "Usual day": "Обычный день",
         "Not spent yet": "Не потрачено",
-        "HYPE since the payout": "HYPE с выплаты",
+        "HYPE since payout": "HYPE с выплаты",
         "The fund holds {0} HYPE (≈ {1}), bought at {2} on average.": "У фонда {0} HYPE (≈ {1}), средняя цена покупки {2}.",
         "Purchases by day": "Покупки по дням",
         "Next payout": "Следующая выплата",
