@@ -79,9 +79,12 @@ public struct Tape {
     public enum Level { case small, large, huge }
 
     /// Sizes in USD from which an order is large and huge.
-    public struct Steps: Equatable {
+    public struct Steps: Equatable, Sendable {
         public let large: Double
         public let huge: Double
+
+        /// In no market less than this; also until there are enough orders to compare.
+        public static let least = Steps(large: 5_000, huge: 20_000)
     }
 
     private static let keep = 500
@@ -110,15 +113,14 @@ public struct Tape {
     /// What the list shows, newest first.
     public var visible: [Order] { minUsd > 0 ? filtered : orders }
 
-    /// Nil until there are enough orders to compare. With a filter on, the steps rise above it:
-    /// otherwise every row left would be a huge one.
-    public var steps: Steps? {
-        normal.map { Steps(large: max($0.large, minUsd * 2), huge: max($0.huge, minUsd * 5)) }
+    /// With a filter on, the steps rise above it: otherwise every row left would be a huge one.
+    public var steps: Steps {
+        let steps = normal ?? Steps.least
+        return Steps(large: max(steps.large, minUsd * 2), huge: max(steps.huge, minUsd * 5))
     }
 
-    public static func level(_ usd: Double, _ steps: Steps?) -> Level? {
-        guard let steps else { return nil }
-        return usd >= steps.huge ? .huge : usd >= steps.large ? .large : .small
+    public static func level(_ usd: Double, _ steps: Steps) -> Level {
+        usd >= steps.huge ? .huge : usd >= steps.large ? .large : .small
     }
 
     /// Adds trades not seen before, oldest first.
@@ -163,13 +165,14 @@ public struct Tape {
         filtered.insert(order, at: i)
     }
 
-    /// About one order in five is large and one in twenty huge, if they do stand out from the usual one.
+    /// About one order in five is large and one in twenty huge, if they do stand out from the usual one
+    /// and are not below the least.
     private mutating func countSteps() {
         counted = seen
         let sizes = orders.map(\.usd).sorted()
         func size(_ share: Double) -> Double { sizes[Int(share * Double(sizes.count - 1))] }
-        let large = Self.round(max(size(0.8), size(0.5) * 3, 200), before: normal?.large)
-        let huge = Self.round(max(size(0.95), large * 4), before: normal?.huge)
+        let large = Self.round(max(size(0.8), size(0.5) * 3, Steps.least.large), before: normal?.large)
+        let huge = Self.round(max(size(0.95), large * 4, Steps.least.huge), before: normal?.huge)
         normal = Steps(large: large, huge: huge)
     }
 

@@ -140,7 +140,7 @@ final class AppModel {
     /// The trades put together by orders.
     private(set) var tape = Tape()
     /// Its steps apart from it: the filter menu shows them and must not be redrawn on every trade.
-    private(set) var tradeSteps: Tape.Steps?
+    private(set) var tradeSteps = Tape.Steps.least
     var candles: [Candle] = []
     var candlesLoading = false
     var wsConnected = false

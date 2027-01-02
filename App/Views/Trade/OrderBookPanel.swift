@@ -165,8 +165,7 @@ struct TradeFilterMenu: View {
 
     /// What the bright rows mean in this market.
     private var note: String {
-        guard let steps = model.tradeSteps else { return L("Trades by size") }
-        return L("Highlighted from {0}, brighter from {1}", Self.label(steps.large), Self.label(steps.huge))
+        L("Highlighted from {0}, brighter from {1}", Self.label(model.tradeSteps.large), Self.label(model.tradeSteps.huge))
     }
 
     var body: some View {
@@ -286,10 +285,10 @@ struct TradesPanel: View {
 
     /// The larger the order, the brighter its row.
     private struct Look {
-        let level: Tape.Level?
+        let level: Tape.Level
         let side: Color
 
-        init(_ level: Tape.Level?, isBuy: Bool) {
+        init(_ level: Tape.Level, isBuy: Bool) {
             self.level = level
             side = isBuy ? Color.hlGreen : Color.hlRed
         }

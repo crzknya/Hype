@@ -59,23 +59,31 @@ final class TapeTests: XCTestCase {
 
     func testLevels() {
         var tape = Tape()
-        let sizes = [Double](repeating: 100, count: 79) + [Double](repeating: 1_200, count: 15) + [Double](repeating: 9_000, count: 6)
+        let sizes = [Double](repeating: 1_000, count: 79) + [Double](repeating: 12_000, count: 15) + [Double](repeating: 90_000, count: 6)
         tape.add(sizes.prefix(19).enumerated().map { trade($1, at: Double($0)) })
-        XCTAssertNil(tape.steps, "Too few orders to compare")
-        XCTAssertNil(Tape.level(1_000_000, tape.steps))
+        XCTAssertEqual(tape.steps, Tape.Steps.least, "Too few orders to compare")
         tape.add(sizes.dropFirst(19).enumerated().map { trade($1, at: 100 + Double($0)) })
-        XCTAssertEqual(tape.steps, Tape.Steps(large: 1_000, huge: 10_000))
-        XCTAssertEqual(Tape.level(999, tape.steps), .small)
-        XCTAssertEqual(Tape.level(1_000, tape.steps), .large)
-        XCTAssertEqual(Tape.level(10_000, tape.steps), .huge)
-        tape.minUsd = 5_000
-        XCTAssertEqual(tape.steps, Tape.Steps(large: 10_000, huge: 25_000))
+        XCTAssertEqual(tape.steps, Tape.Steps(large: 10_000, huge: 100_000))
+        XCTAssertEqual(Tape.level(9_999, tape.steps), .small)
+        XCTAssertEqual(Tape.level(10_000, tape.steps), .large)
+        XCTAssertEqual(Tape.level(100_000, tape.steps), .huge)
+        tape.minUsd = 50_000
+        XCTAssertEqual(tape.steps, Tape.Steps(large: 100_000, huge: 250_000))
+    }
+
+    func testStepsOfAQuietMarketAreNotBelowTheLeast() {
+        var tape = Tape()
+        tape.add((0..<100).map { trade($0 % 10 == 0 ? 900 : 20, at: Double($0)) })
+        XCTAssertEqual(tape.steps, Tape.Steps(large: 5_000, huge: 20_000))
+        XCTAssertEqual(Tape.level(4_999, tape.steps), .small)
+        XCTAssertEqual(Tape.level(5_000, tape.steps), .large)
+        XCTAssertEqual(Tape.level(20_000, tape.steps), .huge)
     }
 
     func testEqualOrdersAreNotLarge() {
         var tape = Tape()
-        tape.add((0..<40).map { trade(1_000, at: Double($0)) })
-        XCTAssertEqual(Tape.level(1_000, tape.steps), .small)
+        tape.add((0..<40).map { trade(10_000, at: Double($0)) })
+        XCTAssertEqual(Tape.level(10_000, tape.steps), .small)
     }
 
     func testRoundSteps() {
