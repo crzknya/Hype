@@ -43,6 +43,8 @@ struct ChartDrawingContext {
     var toolDone: () -> Void
     /// Picking a time on the chart (anchored VWAP start): a tap returns the candle time (ms).
     var pickTime: ((Double) -> Void)? = nil
+    /// The ruler has a measurement on the chart, or no longer.
+    var measured: ((Bool) -> Void)? = nil
 }
 
 /// Where a chart is scrolled to and its price range, if set by hand.
@@ -205,6 +207,7 @@ struct CandleChart: View {
                 rightOffset -= CGFloat(max(1, added))
             }
             .onChange(of: logScale) { _, _ in autoScale = true }
+            .onChange(of: ruler != nil) { _, on in drawing?.measured?(on) }
             .onChange(of: drawing?.tool) { _, tool in
                 pendingA = nil
                 if tool != .ruler { ruler = nil }
@@ -493,10 +496,12 @@ struct CandleChart: View {
 
         // Axis rows taken by the last-price tag and the countdown under it.
         let lastVisible = r.contains(lastIdx)
+        // The countdown goes above the tag where it would get under the LOG / A buttons.
+        func countdownY(_ tag: CGFloat) -> CGFloat { tag + 16 <= mainH - 28 ? tag + 16 : tag - 16 }
         var reservedY: [CGFloat] = []
         if let last = candles.last, lastVisible {
             let ly = y(last.c)
-            reservedY = [ly, ly + 16 <= mainH - 7 ? ly + 16 : ly - 16]
+            reservedY = [ly, countdownY(ly)]
         }
 
         // Grid + price axis on round levels (about one every 45 pt).
@@ -616,8 +621,7 @@ struct CandleChart: View {
                 let remaining = Int(close - now.timeIntervalSince1970)
                 if lastVisible && (evenTime ? remaining > 0 && intervalSeconds >= 5 : progress != nil) {
                     let text = !evenTime ? progress ?? "" : remaining >= 3600 ? Fmt.countdown(remaining) : String(format: "%02d:%02d", remaining / 60, remaining % 60)
-                    // Below the price tag, or above it near the bottom edge.
-                    let ty = yy + 16 <= mainH - 7 ? yy + 16 : yy - 16
+                    let ty = countdownY(yy)
                     // Opaque so nothing on the axis shows through.
                     let box = Path(roundedRect: CGRect(x: plotW + 1, y: ty - 7, width: axisW - 2, height: 14), cornerRadius: 3)
                     ctx.fill(box, with: .color(.hlBg))

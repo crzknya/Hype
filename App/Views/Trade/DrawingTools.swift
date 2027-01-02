@@ -83,6 +83,8 @@ struct DrawToolBar: View {
 struct DrawingOverlay: View {
     @Environment(AppModel.self) private var model
     let coin: String
+    /// The ruler's result is there: its hint would cover it.
+    var measured = false
     @State private var editing: UUID?
 
     var body: some View {
@@ -120,7 +122,7 @@ struct DrawingOverlay: View {
                 .foregroundStyle(Color.primary)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(.ultraThinMaterial, in: Capsule())
-            } else if model.drawTool != .cursor {
+            } else if model.drawTool != .cursor, !(model.drawTool == .ruler && measured) {
                 Text(model.drawTool.hint)
                     .font(.caption2.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 5)

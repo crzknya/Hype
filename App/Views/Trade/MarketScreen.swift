@@ -60,7 +60,8 @@ struct MarketScreen: View {
 
     private var tabs: some View {
         Picker("", selection: $tab) {
-            ForEach(MarketTab.allCases) { Text($0.title).tag($0) }
+            // The long name of the book doesn't fit the landscape row.
+            ForEach(MarketTab.allCases) { Text($0 == .book && vSize == .compact ? L("Book") : $0.title).tag($0) }
         }
         .pickerStyle(.segmented)
     }

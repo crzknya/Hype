@@ -13,6 +13,7 @@ struct PriceChartView: View {
     /// The trade screen's chart keeps its scroll position when the phone turns; the full-screen one starts anew
     /// and has a memory of its own.
     var ownPlace: ChartPlaceMemory? = nil
+    @State private var measured = false
 
     var body: some View {
         let key = "\(market.id)-\(model.interval.rawValue)"
@@ -47,13 +48,16 @@ struct PriceChartView: View {
                     .padding(.horizontal, 60)
                     .allowsHitTesting(false)
             }
-            DrawingOverlay(coin: market.id)
+            DrawingOverlay(coin: market.id, measured: measured)
         }
         .onChange(of: market.id) { _, _ in model.selectedDrawingId = nil }
         .task(id: model.showsBuybacks(market)) {
             if model.showsBuybacks(market) { await model.refreshBuybackIfOld() }
         }
-        .onChange(of: key) { _, _ in memory.last = nil }
+        .onChange(of: key) { _, _ in
+            memory.last = nil
+            measured = false
+        }
     }
 
     /// Drawings of this market and the drawing panel state, for the chart.
@@ -65,7 +69,8 @@ struct PriceChartView: View {
             commit: { model.updateDrawing($0, coin: coin) },
             select: { model.selectedDrawingId = $0 },
             toolDone: { model.drawTool = .cursor },
-            pickTime: anchorPicker)
+            pickTime: anchorPicker,
+            measured: { measured = $0 })
     }
 
     /// While an anchored VWAP waits for its start: a tap on the chart sets it.
